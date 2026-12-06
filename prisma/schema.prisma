@@ -41,6 +41,7 @@ model User {
   updatedAt    DateTime @updatedAt
   cart         Cart?
   orders       Order[]
+  reviews      Review[]
 }
 
 model Category {
@@ -64,6 +65,7 @@ model Product {
   updatedAt   DateTime    @updatedAt
   cartItems   CartItem[]
   orderItems  OrderItem[]
+  reviews     Review[]
 
   @@index([categoryId])
 }
@@ -108,4 +110,18 @@ model OrderItem {
   quantity       Int
   order          Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
   product        Product @relation(fields: [productId], references: [id])
+}
+
+model Review {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  productId Int
+  rating    Int // 1-5, enforced in validation
+  comment   String   @default("")
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, productId])
+  @@index([productId])
 }
