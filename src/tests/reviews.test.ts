@@ -119,3 +119,54 @@ describe('POST /products/:id/reviews', () => {
     expect((await send()).status).toBe(409);
   });
 });
+
+describe('GET /products/:id/reviews', () => {
+  async function addReviews(productId: number, count: number) {
+    for (let i = 1; i <= count; i++) {
+      const user = await prisma.user.create({
+        data: { email: `u${i}@example.com`, name: `User ${i}`, passwordHash: 'x' },
+      });
+      await prisma.review.create({
+        data: { userId: user.id, productId, rating: ((i - 1) % 5) + 1, comment: `c${i}` },
+      });
+    }
+  }
+
+  it('is public and lists newest first with the reviewer name only', async () => {
+    const product = await createProduct();
+    await addReviews(product.id, 3);
+
+    const res = await api().get(`/products/${product.id}/reviews`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.map((r: { comment: string }) => r.comment)).toEqual(['c3', 'c2', 'c1']);
+    expect(res.body.data[0].user).toEqual({ name: 'User 3' });
+    expect(JSON.stringify(res.body)).not.toContain('example.com');
+    expect(res.body.meta).toEqual({ page: 1, limit: 20, total: 3, totalPages: 1 });
+  });
+
+  it('paginates', async () => {
+    const product = await createProduct();
+    await addReviews(product.id, 5);
+
+    const res = await api().get(`/products/${product.id}/reviews?page=2&limit=2`);
+
+    expect(res.body.data.map((r: { comment: string }) => r.comment)).toEqual(['c3', 'c2']);
+    expect(res.body.meta).toEqual({ page: 2, limit: 2, total: 5, totalPages: 3 });
+  });
+
+  it('returns an empty page for a product without reviews', async () => {
+    const product = await createProduct();
+    const res = await api().get(`/products/${product.id}/reviews`);
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual([]);
+    expect(res.body.meta.total).toBe(0);
+  });
+
+  it('returns 404 for an unknown product and 400 for bad input', async () => {
+    expect((await api().get('/products/9999/reviews')).status).toBe(404);
+    expect((await api().get('/products/abc/reviews')).status).toBe(400);
+    const product = await createProduct();
+    expect((await api().get(`/products/${product.id}/reviews?limit=0`)).status).toBe(400);
+  });
+});

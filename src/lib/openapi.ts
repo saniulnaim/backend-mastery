@@ -20,7 +20,10 @@ import {
   listProductsQuerySchema,
   updateProductSchema,
 } from '../validations/product.validation.js';
-import { createReviewSchema } from '../validations/review.validation.js';
+import {
+  createReviewSchema,
+  listReviewsQuerySchema,
+} from '../validations/review.validation.js';
 import {
   createTaskSchema,
   updateTaskSchema,
@@ -233,6 +236,16 @@ route({
   errors: { 404: 'Product not found', 409: 'Product has been ordered' },
 });
 
+route({
+  method: 'get',
+  path: '/products/{id}/reviews',
+  tag: 'Products',
+  summary: 'List reviews of a product (newest first)',
+  params: idParam(),
+  query: listReviewsQuerySchema,
+  success: { 200: 'Page of reviews' },
+  errors: { 404: 'Product not found' },
+});
 route({
   method: 'post',
   path: '/products/{id}/reviews',
