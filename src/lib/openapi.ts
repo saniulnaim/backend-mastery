@@ -20,6 +20,7 @@ import {
   listProductsQuerySchema,
   updateProductSchema,
 } from '../validations/product.validation.js';
+import { createReviewSchema } from '../validations/review.validation.js';
 import {
   createTaskSchema,
   updateTaskSchema,
@@ -230,6 +231,18 @@ route({
   params: idParam(),
   success: { 204: 'Product deleted' },
   errors: { 404: 'Product not found', 409: 'Product has been ordered' },
+});
+
+route({
+  method: 'post',
+  path: '/products/{id}/reviews',
+  tag: 'Products',
+  summary: 'Review a product (one review per user)',
+  access: 'user',
+  params: idParam(),
+  body: createReviewSchema,
+  success: { 201: 'Review created' },
+  errors: { 404: 'Product not found', 409: 'Already reviewed' },
 });
 
 // Cart
