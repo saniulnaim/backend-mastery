@@ -99,6 +99,7 @@ model Order {
   items      OrderItem[]
 
   @@index([userId])
+  @@index([status, createdAt])
 }
 
 model OrderItem {
@@ -110,6 +111,9 @@ model OrderItem {
   quantity       Int
   order          Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
   product        Product @relation(fields: [productId], references: [id])
+
+  @@index([orderId])
+  @@index([productId])
 }
 
 model Review {

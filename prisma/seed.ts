@@ -33,6 +33,17 @@ const catalog: Record<string, [name: string, priceCents: number, stock: number][
   ],
 };
 
+const customers = ['alice', 'bob', 'carol'];
+
+// [product name, rating by alice, bob, carol (0 = no review)], comment
+const reviews: [string, [number, number, number], string][] = [
+  ['Wireless Mouse', [5, 4, 4], 'Works well and the battery lasts.'],
+  ['Mechanical Keyboard', [5, 5, 3], 'Great typing feel, a bit loud.'],
+  ['Clean Code', [4, 5, 0], 'Still worth reading.'],
+  ['Desk Lamp', [3, 0, 4], 'Does the job.'],
+  ['Backpack', [0, 2, 1], 'Zipper broke after a month.'],
+];
+
 async function main() {
   const adminPassword = process.env.ADMIN_PASSWORD ?? 'admin12345';
 
@@ -46,6 +57,23 @@ async function main() {
       passwordHash: await bcrypt.hash(adminPassword, 10),
     },
   });
+
+  const customerPassword = await bcrypt.hash('customer12345', 10);
+  const users = [];
+  for (const name of customers) {
+    const email = `${name}@example.com`;
+    users.push(
+      await prisma.user.upsert({
+        where: { email },
+        update: {},
+        create: {
+          email,
+          name: name.charAt(0).toUpperCase() + name.slice(1),
+          passwordHash: customerPassword,
+        },
+      }),
+    );
+  }
 
   for (const [categoryName, products] of Object.entries(catalog)) {
     const category = await prisma.category.upsert({
@@ -66,6 +94,23 @@ async function main() {
           stock,
           categoryId: category.id,
         },
+      });
+    }
+  }
+
+  for (const [productName, ratings, comment] of reviews) {
+    const product = await prisma.product.findUnique({ where: { slug: slugify(productName) } });
+    if (!product) continue;
+
+    for (const [i, rating] of ratings.entries()) {
+      if (rating === 0) continue;
+      const user = users[i];
+      if (!user) continue;
+      const key = { userId: user.id, productId: product.id };
+      await prisma.review.upsert({
+        where: { userId_productId: key },
+        update: {},
+        create: { ...key, rating, comment },
       });
     }
   }
