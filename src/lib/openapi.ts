@@ -24,7 +24,10 @@ import {
   createReviewSchema,
   listReviewsQuerySchema,
 } from '../validations/review.validation.js';
-import { salesByDayQuerySchema } from '../validations/stats.validation.js';
+import {
+  salesByDayQuerySchema,
+  topProductsQuerySchema,
+} from '../validations/stats.validation.js';
 import {
   createTaskSchema,
   updateTaskSchema,
@@ -268,6 +271,15 @@ route({
   access: 'admin',
   query: salesByDayQuerySchema,
   success: { 200: 'Sales per day' },
+});
+route({
+  method: 'get',
+  path: '/admin/stats/top-products',
+  tag: 'Admin stats',
+  summary: 'Best-selling products by units sold (cancelled excluded)',
+  access: 'admin',
+  query: topProductsQuerySchema,
+  success: { 200: 'Top products' },
 });
 
 // Cart

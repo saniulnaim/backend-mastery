@@ -7,5 +7,6 @@ const router = Router();
 router.use(authenticate, requireRole('ADMIN'));
 
 router.get('/stats/sales-by-day', stats.salesByDay);
+router.get('/stats/top-products', stats.topProducts);
 
 export default router;

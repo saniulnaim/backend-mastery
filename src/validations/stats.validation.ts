@@ -9,3 +9,15 @@ export const salesByDayQuerySchema = z
   });
 
 export type SalesByDayQuery = z.infer<typeof salesByDayQuerySchema>;
+
+export const topProductsQuerySchema = z
+  .object({
+    limit: z.coerce.number().int().min(1).max(50).default(10),
+    from: day.optional(),
+    to: day.optional(),
+  })
+  .refine((q) => !q.from || !q.to || q.from <= q.to, {
+    message: 'from must be <= to',
+  });
+
+export type TopProductsQuery = z.infer<typeof topProductsQuerySchema>;
