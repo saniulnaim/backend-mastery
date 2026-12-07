@@ -24,6 +24,7 @@ import {
   createReviewSchema,
   listReviewsQuerySchema,
 } from '../validations/review.validation.js';
+import { salesByDayQuerySchema } from '../validations/stats.validation.js';
 import {
   createTaskSchema,
   updateTaskSchema,
@@ -256,6 +257,17 @@ route({
   body: createReviewSchema,
   success: { 201: 'Review created' },
   errors: { 404: 'Product not found', 409: 'Already reviewed' },
+});
+
+// Admin stats
+route({
+  method: 'get',
+  path: '/admin/stats/sales-by-day',
+  tag: 'Admin stats',
+  summary: 'Orders and revenue per day (cancelled excluded, default last 30 days)',
+  access: 'admin',
+  query: salesByDayQuerySchema,
+  success: { 200: 'Sales per day' },
 });
 
 // Cart
