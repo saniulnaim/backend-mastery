@@ -9,6 +9,7 @@ const admin = [authenticate, requireRole('ADMIN')];
 router.get('/', products.list);
 router.get('/:id', products.get);
 router.get('/:id/reviews', reviews.list);
+router.get('/:id/rating-summary', reviews.summary);
 router.post('/', ...admin, products.create);
 router.post('/:id/reviews', authenticate, reviews.create);
 router.patch('/:id', ...admin, products.update);

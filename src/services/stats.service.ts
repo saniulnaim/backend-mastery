@@ -1,5 +1,6 @@
 import { queryRaw, sql } from '../lib/raw.js';
 import type {
+  LowStockQuery,
   SalesByDayQuery,
   TopProductsQuery,
 } from '../validations/stats.validation.js';
@@ -71,4 +72,36 @@ export async function topProducts(query: TopProductsQuery) {
     ORDER BY unitsSold DESC, p.id ASC
     LIMIT ${query.limit}
   `);
+}
+
+interface LowStockRow {
+  productId: number;
+  name: string;
+  slug: string;
+  category: string;
+  stock: number;
+}
+
+/**
+ * Products with stock <= threshold, lowest stock first.
+ */
+export async function lowStock(query: LowStockQuery) {
+  const category = query.category ?? null;
+
+  const data = await queryRaw<LowStockRow>(sql`
+    SELECT
+      p.id     AS productId,
+      p.name   AS name,
+      p.slug   AS slug,
+      c.name   AS category,
+      p.stock  AS stock
+    FROM Product p
+    JOIN Category c ON c.id = p.categoryId
+    WHERE p.stock <= ${query.threshold}
+      AND (${category} IS NULL OR c.slug = ${category})
+    ORDER BY p.stock ASC, p.name ASC
+    LIMIT ${query.limit}
+  `);
+
+  return { threshold: query.threshold, count: data.length, data };
 }

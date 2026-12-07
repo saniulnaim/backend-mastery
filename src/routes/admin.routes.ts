@@ -8,5 +8,6 @@ router.use(authenticate, requireRole('ADMIN'));
 
 router.get('/stats/sales-by-day', stats.salesByDay);
 router.get('/stats/top-products', stats.topProducts);
+router.get('/stats/low-stock', stats.lowStock);
 
 export default router;

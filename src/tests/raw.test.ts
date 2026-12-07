@@ -39,3 +39,41 @@ describe('queryRaw', () => {
     expect(rows).toEqual([{ v: "x'; DROP TABLE User; --" }]);
   });
 });
+
+describe('SQL injection: $queryRaw vs $queryRawUnsafe', () => {
+  const evil = "' OR '1'='1";
+
+  async function seed() {
+    await prisma.product.deleteMany();
+    await prisma.category.deleteMany();
+    const category = await prisma.category.create({ data: { name: 'Books', slug: 'books' } });
+    for (const name of ['a', 'b', 'c']) {
+      await prisma.product.create({
+        data: { name, slug: name, priceCents: 1, stock: 1, categoryId: category.id },
+      });
+    }
+  }
+
+  afterAll(async () => {
+    await prisma.product.deleteMany();
+    await prisma.category.deleteMany();
+  });
+
+  it('the sql tag binds the value, so the attack matches nothing', async () => {
+    await seed();
+    const rows = await queryRaw(sql`SELECT * FROM Category WHERE slug = ${evil}`);
+    expect(rows).toHaveLength(0);
+  });
+
+  it('string concatenation lets the attack rewrite the query (never do this)', async () => {
+    await seed();
+    const rows = await prisma.$queryRawUnsafe(`SELECT * FROM Category WHERE slug = '${evil}'`);
+    expect(rows).toHaveLength(1); // the WHERE became always-true: every row returned
+  });
+
+  it('$queryRawUnsafe is safe only with positional parameters', async () => {
+    await seed();
+    const rows = await prisma.$queryRawUnsafe('SELECT * FROM Category WHERE slug = ?', evil);
+    expect(rows).toHaveLength(0);
+  });
+});

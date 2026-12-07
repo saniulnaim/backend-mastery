@@ -25,6 +25,7 @@ import {
   listReviewsQuerySchema,
 } from '../validations/review.validation.js';
 import {
+  lowStockQuerySchema,
   salesByDayQuerySchema,
   topProductsQuerySchema,
 } from '../validations/stats.validation.js';
@@ -251,6 +252,15 @@ route({
   errors: { 404: 'Product not found' },
 });
 route({
+  method: 'get',
+  path: '/products/{id}/rating-summary',
+  tag: 'Products',
+  summary: 'Average rating, review count and 1-5 star histogram',
+  params: idParam(),
+  success: { 200: 'Rating summary' },
+  errors: { 404: 'Product not found' },
+});
+route({
   method: 'post',
   path: '/products/{id}/reviews',
   tag: 'Products',
@@ -280,6 +290,15 @@ route({
   access: 'admin',
   query: topProductsQuerySchema,
   success: { 200: 'Top products' },
+});
+route({
+  method: 'get',
+  path: '/admin/stats/low-stock',
+  tag: 'Admin stats',
+  summary: 'Products at or below a stock threshold, lowest first',
+  access: 'admin',
+  query: lowStockQuerySchema,
+  success: { 200: 'Low-stock products' },
 });
 
 // Cart

@@ -21,3 +21,11 @@ export const topProductsQuerySchema = z
   });
 
 export type TopProductsQuery = z.infer<typeof topProductsQuerySchema>;
+
+export const lowStockQuerySchema = z.object({
+  threshold: z.coerce.number().int().min(0).max(10_000).default(5),
+  category: z.string().trim().min(1).max(100).optional(), // category slug
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+
+export type LowStockQuery = z.infer<typeof lowStockQuerySchema>;

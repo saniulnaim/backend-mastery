@@ -170,3 +170,58 @@ describe('GET /products/:id/reviews', () => {
     expect((await api().get(`/products/${product.id}/reviews?limit=0`)).status).toBe(400);
   });
 });
+
+describe('GET /products/:id/rating-summary', () => {
+  async function reviewWith(productId: number, ratings: number[]) {
+    for (const [i, rating] of ratings.entries()) {
+      const user = await prisma.user.create({
+        data: { email: `r${i}@example.com`, name: `R${i}`, passwordHash: 'x' },
+      });
+      await prisma.review.create({ data: { userId: user.id, productId, rating } });
+    }
+  }
+
+  it('returns count, average and the star histogram', async () => {
+    const product = await createProduct();
+    await reviewWith(product.id, [5, 5, 4, 2, 1, 5]);
+
+    const res = await api().get(`/products/${product.id}/rating-summary`);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      productId: product.id,
+      count: 6,
+      average: 3.67,
+      distribution: { 1: 1, 2: 1, 3: 0, 4: 1, 5: 3 },
+    });
+  });
+
+  it('only counts reviews of that product', async () => {
+    const product = await createProduct();
+    const other = await prisma.product.create({
+      data: { name: 'Other', slug: 'other', priceCents: 1, stock: 1, categoryId: product.categoryId },
+    });
+    await reviewWith(product.id, [4]);
+
+    const res = await api().get(`/products/${other.id}/rating-summary`);
+    expect(res.body.count).toBe(0);
+  });
+
+  it('returns zeros and a null average when there are no reviews', async () => {
+    const product = await createProduct();
+    const res = await api().get(`/products/${product.id}/rating-summary`);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      productId: product.id,
+      count: 0,
+      average: null,
+      distribution: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
+    });
+  });
+
+  it('returns 404 for an unknown product and 400 for a bad id', async () => {
+    expect((await api().get('/products/9999/rating-summary')).status).toBe(404);
+    expect((await api().get('/products/abc/rating-summary')).status).toBe(400);
+  });
+});

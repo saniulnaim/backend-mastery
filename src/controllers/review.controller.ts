@@ -13,6 +13,11 @@ export async function list(req: Request, res: Response): Promise<void> {
   res.status(200).json(await reviewService.listReviews(productId, query));
 }
 
+export async function summary(req: Request, res: Response): Promise<void> {
+  const productId = parseId(req.params['id'], 'product');
+  res.status(200).json(await reviewService.ratingSummary(productId));
+}
+
 export async function create(req: Request, res: Response): Promise<void> {
   const productId = parseId(req.params['id'], 'product');
   const data = parse(createReviewSchema, req.body);

@@ -208,3 +208,74 @@ describe('GET /admin/stats/top-products', () => {
     expect(res.status).toBe(403);
   });
 });
+
+describe('GET /admin/stats/low-stock', () => {
+  async function seedStock() {
+    const books = await prisma.category.create({ data: { name: 'Books', slug: 'books' } });
+    const toys = await prisma.category.create({ data: { name: 'Toys', slug: 'toys' } });
+    const add = (name: string, stock: number, categoryId: number) =>
+      prisma.product.create({
+        data: { name, slug: name.toLowerCase(), priceCents: 100, stock, categoryId },
+      });
+    await add('Atlas', 2, books.id);
+    await add('Novel', 0, books.id);
+    await add('Puzzle', 5, toys.id);
+    await add('Robot', 6, toys.id); // above the default threshold
+  }
+
+  it('lists products at or below the threshold, lowest stock first', async () => {
+    const admin = await login('ADMIN');
+    await seedStock();
+
+    const res = await api().get('/admin/stats/low-stock').set(bearer(admin));
+
+    expect(res.status).toBe(200);
+    expect(res.body.threshold).toBe(5);
+    expect(res.body.count).toBe(3);
+    expect(res.body.data.map((r: { name: string; stock: number; category: string }) => [r.name, r.stock, r.category])).toEqual([
+      ['Novel', 0, 'Books'],
+      ['Atlas', 2, 'Books'],
+      ['Puzzle', 5, 'Toys'],
+    ]);
+  });
+
+  it('supports threshold, category and limit', async () => {
+    const admin = await login('ADMIN');
+    await seedStock();
+
+    const wide = await api().get('/admin/stats/low-stock?threshold=10').set(bearer(admin));
+    expect(wide.body.count).toBe(4);
+
+    const books = await api().get('/admin/stats/low-stock?category=books').set(bearer(admin));
+    expect(books.body.data.map((r: { name: string }) => r.name)).toEqual(['Novel', 'Atlas']);
+
+    const one = await api().get('/admin/stats/low-stock?limit=1').set(bearer(admin));
+    expect(one.body.data).toHaveLength(1);
+  });
+
+  it('treats a malicious category value as plain text', async () => {
+    const admin = await login('ADMIN');
+    await seedStock();
+
+    const res = await api()
+      .get('/admin/stats/low-stock')
+      .query({ category: "' OR '1'='1" })
+      .set(bearer(admin));
+
+    expect(res.status).toBe(200);
+    expect(res.body.count).toBe(0); // no category has that slug; nothing leaks
+  });
+
+  it('validates input and is admin only', async () => {
+    const admin = await login('ADMIN');
+    for (const qs of ['threshold=-1', 'threshold=abc', 'limit=0', 'limit=101']) {
+      const res = await api().get(`/admin/stats/low-stock?${qs}`).set(bearer(admin));
+      expect(res.status).toBe(400);
+    }
+
+    expect((await api().get('/admin/stats/low-stock')).status).toBe(401);
+    const customer = await login('CUSTOMER');
+    const res = await api().get('/admin/stats/low-stock').set(bearer(customer));
+    expect(res.status).toBe(403);
+  });
+});
