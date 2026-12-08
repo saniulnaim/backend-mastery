@@ -41,8 +41,10 @@ export async function register(input: RegisterInput) {
 
 export async function login(input: LoginInput) {
   const user = await prisma.user.findUnique({ where: { email: input.email } });
+  // a Google-only account has no password, so password login never works for it
   const valid =
-    user !== null && (await bcrypt.compare(input.password, user.passwordHash));
+    user?.passwordHash != null &&
+    (await bcrypt.compare(input.password, user.passwordHash));
 
   if (!user || !valid) {
     throw unauthorized('Invalid email or password');

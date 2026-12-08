@@ -1,0 +1,80 @@
+# Auth system
+
+Day 12-14 (Project #2). This file is the design. It is filled in step by step; the
+status column shows what is built.
+
+## Tokens
+
+| Token | Lives | Stored | Used for |
+|---|---|---|---|
+| Access token (JWT) | 15 minutes | nowhere (stateless) | `Authorization: Bearer <jwt>` on every request |
+| Refresh token | 30 days | **SHA-256 hash** in `RefreshToken` | get a new access token without logging in again |
+| Email-verify token | 24 hours | hash in `VerificationToken` (`EMAIL_VERIFY`) | prove the user owns the email |
+| Password-reset token | 1 hour | hash in `VerificationToken` (`PASSWORD_RESET`) | set a new password |
+
+Why store hashes: if the database leaks, hashed tokens cannot be used. The real token only
+exists in the email or in the client. Refresh, verify and reset tokens are random
+(32 bytes), single use, and expire.
+
+Refresh tokens **rotate**: each use revokes the old token and issues a new one. If an
+already-used token is presented again, someone copied it, so all of that user's refresh
+tokens are revoked.
+
+## Database (this step)
+
+```
+User               + emailVerifiedAt  DateTime?   null until the email is verified
+                   + googleId         String?     unique, set for Google sign-in
+                   ~ passwordHash     String?     null for Google-only accounts
+
+RefreshToken       id, userId, tokenHash (unique), expiresAt, revokedAt?, createdAt
+VerificationToken  id, userId, type (EMAIL_VERIFY | PASSWORD_RESET),
+                   tokenHash (unique), expiresAt, usedAt?, createdAt
+```
+
+Both token tables cascade-delete with the user. Migration: `20261207105750_auth_tokens`.
+
+A user with `passwordHash = null` can never log in with a password (`POST /auth/login`
+returns the same 401 as a wrong password).
+
+## Endpoints
+
+`-` public, `U` logged in. Existing endpoints are marked done.
+
+| Method | Path | Auth | Body / query | Success | Status |
+|---|---|---|---|---|---|
+| POST | `/auth/register` | - | `{ email, password, name }` | 201 `{ user, token }` | done |
+| POST | `/auth/login` | - | `{ email, password }` | 200 `{ user, token }` | done |
+| GET | `/auth/me` | U | - | 200 `user` | done |
+| POST | `/auth/refresh` | - | `{ refreshToken }` | 200 new `token` + `refreshToken` | step 3 |
+| POST | `/auth/logout` | - | `{ refreshToken }` | 204 | step 4 |
+| POST | `/auth/logout-all` | U | - | 204 | step 4 |
+| POST | `/auth/change-password` | U | `{ currentPassword, newPassword }` | 204 | step 4 |
+| POST | `/auth/send-verification` | U | - | 202 | step 5 |
+| GET | `/auth/verify-email` | - | `?token=` | 200 | step 5 |
+| POST | `/auth/forgot-password` | - | `{ email }` | 202, always | step 6 |
+| POST | `/auth/reset-password` | - | `{ token, newPassword }` | 204 | step 6 |
+| POST | `/auth/google` | - | `{ idToken }` | 200 `{ user, token, refreshToken }` | step 7 |
+
+Errors keep the project format: 400 validation, 401 bad or expired credentials/token,
+403 wrong role or unverified email, 409 conflict, 429 too many attempts.
+
+## Rules
+
+1. **Never reveal whether an email exists.** `forgot-password` answers 202 for known and
+   unknown addresses alike. Login says only "Invalid email or password".
+2. **Changing or resetting a password revokes all refresh tokens**, so a stolen session
+   stops working.
+3. **Email is a dev outbox.** Messages go through a `Mailer` interface. The dev
+   implementation logs them and keeps them in memory so tests can read the token. A real
+   SMTP sender can replace it without touching the auth code.
+4. **Google sign-in** takes a Google ID token from the client and verifies it on the
+   server. A user is matched by `googleId`, then by a verified email, otherwise created.
+   Tests replace the verifier with a fake, so nothing calls Google.
+5. **Roles** stay `CUSTOMER` / `ADMIN`. Role checks happen after authentication.
+6. **Rate limits** on login, forgot-password and reset-password (step 7).
+
+## Known gaps, to fix on Day 14
+
+- `POST /auth/login` skips the bcrypt comparison for an unknown email, so it answers
+  faster than for a wrong password. That timing difference lets an attacker list emails.

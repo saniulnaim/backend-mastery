@@ -31,17 +31,54 @@ enum OrderStatus {
   CANCELLED
 }
 
+enum TokenType {
+  EMAIL_VERIFY
+  PASSWORD_RESET
+}
+
 model User {
-  id           Int      @id @default(autoincrement())
-  email        String   @unique
-  passwordHash String
-  name         String
-  role         Role     @default(CUSTOMER)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
-  cart         Cart?
-  orders       Order[]
-  reviews      Review[]
+  id              Int                 @id @default(autoincrement())
+  email           String              @unique
+  // null for users who only ever signed in with Google
+  passwordHash    String?
+  name            String
+  role            Role                @default(CUSTOMER)
+  emailVerifiedAt DateTime?
+  googleId        String?             @unique
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+  cart            Cart?
+  orders          Order[]
+  reviews         Review[]
+  refreshTokens   RefreshToken[]
+  verifications   VerificationToken[]
+}
+
+// Long-lived login token. Only the SHA-256 hash is stored, never the token.
+model RefreshToken {
+  id        Int       @id @default(autoincrement())
+  userId    Int
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// Single-use token sent by email (verify address, reset password). Hash only.
+model VerificationToken {
+  id        Int       @id @default(autoincrement())
+  userId    Int
+  type      TokenType
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
 }
 
 model Category {
