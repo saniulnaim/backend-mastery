@@ -3470,7 +3470,7 @@
                 "nope"
               ]
             },
-            "description": "{ \"message\": \"Route not found\" }",
+            "description": "{ \"message\": \"Route not found: GET /nope\" }",
             "auth": {
               "type": "noauth"
             }

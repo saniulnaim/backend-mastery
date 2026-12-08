@@ -36,8 +36,8 @@ app.get('/health', (_req, res) => {
 
 app.use(routes);
 
-app.use((_req, res) => {
-  res.status(404).json({ message: 'Route not found' });
+app.use((req, res) => {
+  res.status(404).json({ message: `Route not found: ${req.method} ${req.originalUrl}` });
 });
 
 app.use(errorHandler);

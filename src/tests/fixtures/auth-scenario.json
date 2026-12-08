@@ -181,7 +181,7 @@
     {
       "name": "unknown route",
       "request": { "method": "GET", "path": "/auth/nope" },
-      "expect": { "status": 404, "body": { "message": "Route not found" } }
+      "expect": { "status": 404, "body": { "message": "Route not found: GET /auth/nope" } }
     }
   ]
 }
