@@ -1,7 +1,8 @@
 import bcrypt from 'bcryptjs';
 import prisma from '../lib/prisma.js';
 import { signToken } from '../lib/auth.js';
-import { badRequest, conflict, unauthorized } from '../lib/errors.js';
+import { HttpError, badRequest, conflict, unauthorized } from '../lib/errors.js';
+import { getGoogleVerifier } from '../lib/google.js';
 import { getMailer } from '../lib/mailer.js';
 import {
   TOKEN_TTL,
@@ -14,6 +15,7 @@ import type { TokenType, User } from '../../generated/prisma/client';
 import type {
   ChangePasswordInput,
   ForgotPasswordInput,
+  GoogleLoginInput,
   LoginInput,
   RefreshInput,
   RegisterInput,
@@ -217,6 +219,62 @@ export async function refresh(input: RefreshInput) {
     token: signToken({ id: stored.user.id, role: stored.user.role }),
     refreshToken,
   };
+}
+
+/**
+ * Signs in with a Google ID token. The user is found by Google id; failing
+ * that, an existing account with the same email is linked (Google has confirmed
+ * the address, so this is safe); failing that, a new account is created.
+ */
+export async function googleLogin(input: GoogleLoginInput) {
+  let identity;
+
+  try {
+    identity = await getGoogleVerifier().verify(input.idToken);
+  } catch (error) {
+    if (error instanceof HttpError) {
+      throw error; // e.g. 503 "not configured"
+    }
+    throw unauthorized('Invalid Google token');
+  }
+
+  // without this, anyone could claim an address they do not own
+  if (!identity.emailVerified) {
+    throw unauthorized('Google email is not verified');
+  }
+
+  const byGoogleId = await prisma.user.findUnique({ where: { googleId: identity.sub } });
+
+  if (byGoogleId) {
+    return session(byGoogleId);
+  }
+
+  const byEmail = await prisma.user.findUnique({ where: { email: identity.email } });
+
+  if (byEmail) {
+    if (byEmail.googleId) {
+      throw conflict('This email is linked to a different Google account');
+    }
+
+    const linked = await prisma.user.update({
+      where: { id: byEmail.id },
+      data: { googleId: identity.sub, emailVerifiedAt: byEmail.emailVerifiedAt ?? new Date() },
+    });
+
+    return session(linked);
+  }
+
+  const created = await prisma.user.create({
+    data: {
+      email: identity.email,
+      name: identity.name,
+      googleId: identity.sub,
+      passwordHash: null,
+      emailVerifiedAt: new Date(),
+    },
+  });
+
+  return session(created);
 }
 
 export async function login(input: LoginInput) {

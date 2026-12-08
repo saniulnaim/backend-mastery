@@ -5,6 +5,7 @@ import * as authService from '../services/auth.service.js';
 import {
   changePasswordSchema,
   forgotPasswordSchema,
+  googleLoginSchema,
   loginSchema,
   refreshSchema,
   registerSchema,
@@ -63,6 +64,10 @@ export async function forgotPassword(req: Request, res: Response): Promise<void>
 export async function resetPassword(req: Request, res: Response): Promise<void> {
   await authService.resetPassword(parse(resetPasswordSchema, req.body));
   res.status(204).end();
+}
+
+export async function googleLogin(req: Request, res: Response): Promise<void> {
+  res.status(200).json(await authService.googleLogin(parse(googleLoginSchema, req.body)));
 }
 
 export async function me(_req: Request, res: Response): Promise<void> {

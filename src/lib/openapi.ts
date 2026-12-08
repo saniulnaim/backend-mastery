@@ -8,6 +8,7 @@ import { z } from 'zod';
 import {
   changePasswordSchema,
   forgotPasswordSchema,
+  googleLoginSchema,
   loginSchema,
   refreshSchema,
   registerSchema,
@@ -139,7 +140,7 @@ route({
   summary: 'Log in and get a JWT',
   body: loginSchema,
   success: { 200: 'Logged in' },
-  errors: { 401: 'Invalid credentials' },
+  errors: { 401: 'Invalid credentials', 429: 'Too many attempts' },
 });
 route({
   method: 'post',
@@ -201,6 +202,7 @@ route({
   summary: 'Email a password reset token',
   body: forgotPasswordSchema,
   success: { 202: 'Always returned, whether or not the email has an account' },
+  errors: { 429: 'Too many attempts' },
 });
 route({
   method: 'post',
@@ -209,7 +211,24 @@ route({
   summary: 'Set a new password with the token from the reset email',
   body: resetPasswordSchema,
   success: { 204: 'Password changed; all sessions ended' },
-  errors: { 400: 'Validation failed, or the token is invalid, used or expired' },
+  errors: {
+    400: 'Validation failed, or the token is invalid, used or expired',
+    429: 'Too many attempts',
+  },
+});
+route({
+  method: 'post',
+  path: '/auth/google',
+  tag: 'Auth',
+  summary: 'Sign in (or sign up) with a Google ID token',
+  body: googleLoginSchema,
+  success: { 200: 'Signed in; same response as POST /auth/login' },
+  errors: {
+    401: 'Invalid Google token, or Google email not verified',
+    409: 'Email is linked to a different Google account',
+    429: 'Too many attempts',
+    503: 'Google login is not configured (GOOGLE_CLIENT_ID missing)',
+  },
 });
 route({
   method: 'get',

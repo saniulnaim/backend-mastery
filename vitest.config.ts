@@ -6,6 +6,9 @@ export default defineConfig({
     env: {
       DATABASE_URL: 'file:./test.db',
       JWT_SECRET: 'test-secret',
+      // the default limit (10) would trip tests that log in many times;
+      // auth-limits.test.ts lowers it for its own checks
+      AUTH_RATE_LIMIT_MAX: '10000',
     },
     globalSetup: ['./src/tests/global-setup.ts'],
     // All test files share one SQLite database, so run them one at a time.

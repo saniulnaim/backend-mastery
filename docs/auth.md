@@ -54,7 +54,7 @@ returns the same 401 as a wrong password).
 | GET | `/auth/verify-email` | - | `?token=` | 200 | done |
 | POST | `/auth/forgot-password` | - | `{ email }` | 202, always | done |
 | POST | `/auth/reset-password` | - | `{ token, newPassword }` | 204 | done |
-| POST | `/auth/google` | - | `{ idToken }` | 200 `{ user, token, refreshToken }` | step 7 |
+| POST | `/auth/google` | - | `{ idToken }` | 200 `{ user, token, refreshToken }` | done |
 
 Errors keep the project format: 400 validation, 401 bad or expired credentials/token,
 403 wrong role or unverified email, 409 conflict, 429 too many attempts.
@@ -117,3 +117,36 @@ Errors keep the project format: 400 validation, 401 bad or expired credentials/t
 - A Google-only account can use this flow to set its first password.
 - Known gap (Day 14): for an unknown address the server skips the database write and the
   mail send, so it answers a little faster. Sending mail in the background would close it.
+
+## Google sign-in
+
+- The client gets a Google ID token (with Google's sign-in button/SDK) and sends it to
+  `POST /auth/google`. The server checks signature, expiry and that the token was issued
+  for **our** client id (`GOOGLE_CLIENT_ID`), using `google-auth-library`. Without
+  `GOOGLE_CLIENT_ID` the endpoint answers 503.
+- Lookup order: by `googleId`, then by email (link the existing account), otherwise create
+  a new one (verified, no password).
+- Google must say the email is verified (`email_verified`), otherwise 401. Without that
+  check anyone could claim an address they do not own and take over its account.
+- An email already linked to a *different* Google id gives 409; the account is not taken over.
+- The response is the same as login: `{ user, token, refreshToken }`.
+- Tests replace the verifier (`setGoogleVerifier`), so nothing calls Google.
+
+## Rate limits
+
+`login`, `google`, `forgot-password` and `reset-password`: 10 requests per 15 minutes per IP,
+then `429 Too many attempts, try again later` with a `Retry-After` header. Each route has its
+own counter. Set `AUTH_RATE_LIMIT_MAX` to change the limit (tests use 10000).
+
+The counters are in memory, so they reset on restart and are not shared between several
+server instances. Behind a proxy or load balancer, set Express `trust proxy` so the
+client's IP is used, not the proxy's. Use a shared store (Redis) for multiple instances.
+
+## Environment variables
+
+| Variable | Used for | Default |
+|---|---|---|
+| `JWT_SECRET` | signing access tokens | required |
+| `APP_URL` | base of the email verification link | `http://localhost:3000` |
+| `GOOGLE_CLIENT_ID` | accepting Google ID tokens | unset: `/auth/google` answers 503 |
+| `AUTH_RATE_LIMIT_MAX` | requests per 15 min on limited routes | 10 |

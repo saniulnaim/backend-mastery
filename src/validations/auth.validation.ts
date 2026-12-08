@@ -37,6 +37,12 @@ export const resetPasswordSchema = z.strictObject({
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
 
+export const googleLoginSchema = z.strictObject({
+  idToken: z.string().min(1).max(4096),
+});
+
+export type GoogleLoginInput = z.infer<typeof googleLoginSchema>;
+
 export const verifyEmailQuerySchema = z.strictObject({
   token: z.string().min(1).max(200),
 });
