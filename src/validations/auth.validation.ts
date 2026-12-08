@@ -25,6 +25,10 @@ export const changePasswordSchema = z
     path: ['newPassword'],
   });
 
+export const verifyEmailQuerySchema = z.strictObject({
+  token: z.string().min(1).max(200),
+});
+
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
 export type RefreshInput = z.infer<typeof refreshSchema>;
 export type RegisterInput = z.infer<typeof registerSchema>;

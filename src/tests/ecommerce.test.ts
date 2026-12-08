@@ -21,6 +21,8 @@ async function registerCustomer(email = 'jane@example.com') {
   const res = await api()
     .post('/auth/register')
     .send({ email, password: 'password123', name: 'Jane' });
+  // checkout needs a verified email; verification itself is tested in auth-verify.test.ts
+  await prisma.user.update({ where: { email }, data: { emailVerifiedAt: new Date() } });
   return res.body.token as string;
 }
 

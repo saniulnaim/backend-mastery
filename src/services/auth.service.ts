@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import prisma from '../lib/prisma.js';
 import { signToken } from '../lib/auth.js';
 import { badRequest, conflict, unauthorized } from '../lib/errors.js';
+import { getMailer } from '../lib/mailer.js';
 import {
   TOKEN_TTL,
   expiresAt,
@@ -9,7 +10,7 @@ import {
   hashToken,
   isExpired,
 } from '../lib/tokens.js';
-import type { User } from '../../generated/prisma/client';
+import type { TokenType, User } from '../../generated/prisma/client';
 import type {
   ChangePasswordInput,
   LoginInput,
@@ -22,9 +23,50 @@ const publicUser = (user: User) => ({
   email: user.email,
   name: user.name,
   role: user.role,
+  emailVerified: user.emailVerifiedAt !== null,
   createdAt: user.createdAt,
   updatedAt: user.updatedAt,
 });
+
+/**
+ * Creates a single-use token of the given type for the user and returns the
+ * plain token once (it goes into an email). Older unused tokens of the same
+ * type are deleted, so only the newest link works.
+ */
+async function issueVerificationToken(
+  userId: number,
+  type: TokenType,
+  ttlMs: number,
+): Promise<string> {
+  const { token, hash } = generateToken();
+
+  await prisma.$transaction([
+    prisma.verificationToken.deleteMany({ where: { userId, type, usedAt: null } }),
+    prisma.verificationToken.create({
+      data: { userId, type, tokenHash: hash, expiresAt: expiresAt(ttlMs) },
+    }),
+  ]);
+
+  return token;
+}
+
+const appUrl = () => process.env.APP_URL ?? 'http://localhost:3000';
+
+async function sendVerificationEmail(user: User): Promise<void> {
+  const token = await issueVerificationToken(
+    user.id,
+    'EMAIL_VERIFY',
+    TOKEN_TTL.emailVerify,
+  );
+
+  await getMailer().send({
+    to: user.email,
+    subject: 'Verify your email address',
+    text:
+      `Hi ${user.name},\n\nConfirm your email address by opening this link ` +
+      `(valid for 24 hours):\n${appUrl()}/auth/verify-email?token=${token}\n`,
+  });
+}
 
 /** Stores a new refresh token (hash only) and returns the plain token once. */
 async function issueRefreshToken(
@@ -70,9 +112,67 @@ export async function register(input: RegisterInput) {
     },
   });
 
+  // best effort: a mail problem must not make registration fail; the user can
+  // ask for a new link with POST /auth/send-verification
+  await sendVerificationEmail(user).catch((error: unknown) =>
+    console.error('Could not send verification email', error),
+  );
+
   return session(user);
 }
 
+/** Sends a fresh verification link to the logged-in user. */
+export async function sendVerification(userId: number): Promise<void> {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+
+  if (!user) {
+    throw unauthorized();
+  }
+
+  if (user.emailVerifiedAt) {
+    throw conflict('Email already verified');
+  }
+
+  await sendVerificationEmail(user);
+}
+
+/**
+ * Marks the email as verified. An unknown, used or expired token all give the
+ * same 400, so the response does not say which one it was.
+ */
+export async function verifyEmail(token: string): Promise<void> {
+  const invalid = () => badRequest('Invalid or expired token');
+
+  const stored = await prisma.verificationToken.findUnique({
+    where: { tokenHash: hashToken(token) },
+  });
+
+  if (
+    !stored ||
+    stored.type !== 'EMAIL_VERIFY' ||
+    stored.usedAt ||
+    isExpired(stored.expiresAt)
+  ) {
+    throw invalid();
+  }
+
+  await prisma.$transaction(async (tx) => {
+    // only one request can flip usedAt from null; a parallel one gets count 0
+    const { count } = await tx.verificationToken.updateMany({
+      where: { id: stored.id, usedAt: null },
+      data: { usedAt: new Date() },
+    });
+
+    if (count === 0) {
+      throw invalid();
+    }
+
+    await tx.user.updateMany({
+      where: { id: stored.userId, emailVerifiedAt: null },
+      data: { emailVerifiedAt: new Date() },
+    });
+  });
+}
 
 export async function refresh(input: RefreshInput) {
   const stored = await prisma.refreshToken.findUnique({

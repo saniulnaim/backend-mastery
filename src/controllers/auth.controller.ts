@@ -7,6 +7,7 @@ import {
   loginSchema,
   refreshSchema,
   registerSchema,
+  verifyEmailQuerySchema,
 } from '../validations/auth.validation.js';
 
 export async function register(req: Request, res: Response): Promise<void> {
@@ -37,6 +38,17 @@ export async function changePassword(req: Request, res: Response): Promise<void>
     parse(changePasswordSchema, req.body),
   );
   res.status(204).end();
+}
+
+export async function sendVerification(_req: Request, res: Response): Promise<void> {
+  await authService.sendVerification(currentAuth(res).id);
+  res.status(202).json({ message: 'Verification email sent' });
+}
+
+export async function verifyEmail(req: Request, res: Response): Promise<void> {
+  const { token } = parse(verifyEmailQuerySchema, req.query);
+  await authService.verifyEmail(token);
+  res.status(200).json({ message: 'Email verified' });
 }
 
 export async function me(_req: Request, res: Response): Promise<void> {

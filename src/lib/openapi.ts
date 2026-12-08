@@ -10,6 +10,7 @@ import {
   loginSchema,
   refreshSchema,
   registerSchema,
+  verifyEmailQuerySchema,
 } from '../validations/auth.validation.js';
 import {
   addCartItemSchema,
@@ -172,6 +173,24 @@ route({
   body: changePasswordSchema,
   success: { 204: 'Password changed; all refresh tokens revoked' },
   errors: { 400: 'Validation failed or current password is incorrect' },
+});
+route({
+  method: 'post',
+  path: '/auth/send-verification',
+  tag: 'Auth',
+  summary: 'Email a new verification link to the current user',
+  access: 'user',
+  success: { 202: 'Verification email sent' },
+  errors: { 409: 'Email already verified' },
+});
+route({
+  method: 'get',
+  path: '/auth/verify-email',
+  tag: 'Auth',
+  summary: 'Verify an email address with the token from the email',
+  query: verifyEmailQuerySchema,
+  success: { 200: 'Email verified' },
+  errors: { 400: 'Invalid, used or expired token' },
 });
 route({
   method: 'get',

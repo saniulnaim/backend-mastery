@@ -55,6 +55,7 @@ async function main() {
       name: 'Admin',
       role: 'ADMIN',
       passwordHash: await bcrypt.hash(adminPassword, 10),
+      emailVerifiedAt: new Date(),
     },
   });
 
@@ -70,6 +71,7 @@ async function main() {
           email,
           name: name.charAt(0).toUpperCase() + name.slice(1),
           passwordHash: customerPassword,
+          emailVerifiedAt: new Date(),
         },
       }),
     );

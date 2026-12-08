@@ -50,8 +50,8 @@ returns the same 401 as a wrong password).
 | POST | `/auth/logout` | - | `{ refreshToken }` | 204 | done |
 | POST | `/auth/logout-all` | U | - | 204 | done |
 | POST | `/auth/change-password` | U | `{ currentPassword, newPassword }` | 204 | done |
-| POST | `/auth/send-verification` | U | - | 202 | step 5 |
-| GET | `/auth/verify-email` | - | `?token=` | 200 | step 5 |
+| POST | `/auth/send-verification` | U | - | 202 | done |
+| GET | `/auth/verify-email` | - | `?token=` | 200 | done |
 | POST | `/auth/forgot-password` | - | `{ email }` | 202, always | step 6 |
 | POST | `/auth/reset-password` | - | `{ token, newPassword }` | 204 | step 6 |
 | POST | `/auth/google` | - | `{ idToken }` | 200 `{ user, token, refreshToken }` | step 7 |
@@ -89,3 +89,18 @@ Errors keep the project format: 400 validation, 401 bad or expired credentials/t
   user out on every device.
 - A wrong `currentPassword` returns **400**, not 401. A 401 tells clients "your access
   token expired" and sends them into a refresh loop.
+
+## Email verification
+
+- Registering sends a verification email (best effort: if the mailer fails, registration
+  still succeeds). `POST /auth/send-verification` sends a new one; only the newest link
+  works, older unused ones are deleted.
+- `GET /auth/verify-email?token=` marks the user verified. Unknown, used, expired and
+  wrong-type tokens all give the same `400 Invalid or expired token`.
+- `/auth/me` and the login/register responses include `emailVerified`.
+- `requireVerified` (middleware) reads the flag from the database, because the JWT would
+  hold a stale value for up to 15 minutes. It is applied to `POST /orders` only (403
+  `Email not verified`). Browsing, the cart and reading orders stay open.
+- Seeded users are created already verified. Users created before this step are
+  unverified and must verify before checkout.
+- `APP_URL` (default `http://localhost:3000`) is the base of the link in the email.
