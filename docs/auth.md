@@ -43,10 +43,10 @@ returns the same 401 as a wrong password).
 
 | Method | Path | Auth | Body / query | Success | Status |
 |---|---|---|---|---|---|
-| POST | `/auth/register` | - | `{ email, password, name }` | 201 `{ user, token }` | done |
-| POST | `/auth/login` | - | `{ email, password }` | 200 `{ user, token }` | done |
+| POST | `/auth/register` | - | `{ email, password, name }` | 201 `{ user, token, refreshToken }` | done |
+| POST | `/auth/login` | - | `{ email, password }` | 200 `{ user, token, refreshToken }` | done |
 | GET | `/auth/me` | U | - | 200 `user` | done |
-| POST | `/auth/refresh` | - | `{ refreshToken }` | 200 new `token` + `refreshToken` | step 3 |
+| POST | `/auth/refresh` | - | `{ refreshToken }` | 200 `{ user, token, refreshToken }` | done |
 | POST | `/auth/logout` | - | `{ refreshToken }` | 204 | step 4 |
 | POST | `/auth/logout-all` | U | - | 204 | step 4 |
 | POST | `/auth/change-password` | U | `{ currentPassword, newPassword }` | 204 | step 4 |

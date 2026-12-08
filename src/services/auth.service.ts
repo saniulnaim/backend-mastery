@@ -2,8 +2,19 @@ import bcrypt from 'bcryptjs';
 import prisma from '../lib/prisma.js';
 import { signToken } from '../lib/auth.js';
 import { conflict, unauthorized } from '../lib/errors.js';
+import {
+  TOKEN_TTL,
+  expiresAt,
+  generateToken,
+  hashToken,
+  isExpired,
+} from '../lib/tokens.js';
 import type { User } from '../../generated/prisma/client';
-import type { LoginInput, RegisterInput } from '../validations/auth.validation.js';
+import type {
+  LoginInput,
+  RefreshInput,
+  RegisterInput,
+} from '../validations/auth.validation.js';
 
 const publicUser = (user: User) => ({
   id: user.id,
@@ -14,10 +25,32 @@ const publicUser = (user: User) => ({
   updatedAt: user.updatedAt,
 });
 
-const session = (user: User) => ({
-  user: publicUser(user),
-  token: signToken({ id: user.id, role: user.role }),
-});
+/** Stores a new refresh token (hash only) and returns the plain token once. */
+async function issueRefreshToken(
+  userId: number,
+  db: Pick<typeof prisma, 'refreshToken'> = prisma,
+): Promise<string> {
+  const { token, hash } = generateToken();
+
+  await db.refreshToken.create({
+    data: {
+      userId,
+      tokenHash: hash,
+      expiresAt: expiresAt(TOKEN_TTL.refresh),
+    },
+  });
+
+  return token;
+}
+
+/** Access token + refresh token for a user. */
+async function session(user: User) {
+  return {
+    user: publicUser(user),
+    token: signToken({ id: user.id, role: user.role }),
+    refreshToken: await issueRefreshToken(user.id),
+  };
+}
 
 export async function register(input: RegisterInput) {
   const existing = await prisma.user.findUnique({
@@ -37,6 +70,50 @@ export async function register(input: RegisterInput) {
   });
 
   return session(user);
+}
+
+
+export async function refresh(input: RefreshInput) {
+  const stored = await prisma.refreshToken.findUnique({
+    where: { tokenHash: hashToken(input.refreshToken) },
+    include: { user: true },
+  });
+
+  if (!stored) {
+    throw unauthorized('Invalid refresh token');
+  }
+
+  if (stored.revokedAt) {
+    await prisma.refreshToken.updateMany({
+      where: { userId: stored.userId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+    throw unauthorized('Invalid refresh token');
+  }
+
+  if (isExpired(stored.expiresAt)) {
+    throw unauthorized('Refresh token expired');
+  }
+
+  const refreshToken = await prisma.$transaction(async (tx) => {
+    // only one request can flip revokedAt from null; a parallel one gets count 0
+    const { count } = await tx.refreshToken.updateMany({
+      where: { id: stored.id, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+
+    if (count === 0) {
+      throw unauthorized('Invalid refresh token');
+    }
+
+    return issueRefreshToken(stored.userId, tx);
+  });
+
+  return {
+    user: publicUser(stored.user),
+    token: signToken({ id: stored.user.id, role: stored.user.role }),
+    refreshToken,
+  };
 }
 
 export async function login(input: LoginInput) {

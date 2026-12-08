@@ -1,6 +1,8 @@
 import jwt from 'jsonwebtoken';
 import type { Role } from '../../generated/prisma/client';
 
+export const ACCESS_TOKEN_TTL = '15m';
+
 export interface AuthPayload {
   id: number;
   role: Role;
@@ -20,7 +22,7 @@ export function signToken(payload: AuthPayload): string {
   return jwt.sign({ role: payload.role }, secret(), {
     algorithm: 'HS256',
     subject: String(payload.id),
-    expiresIn: '1h',
+    expiresIn: ACCESS_TOKEN_TTL,
   });
 }
 

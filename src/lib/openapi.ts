@@ -5,7 +5,11 @@ import {
 } from '@asteasolutions/zod-to-openapi';
 import { z } from 'zod';
 
-import { loginSchema, registerSchema } from '../validations/auth.validation.js';
+import {
+  loginSchema,
+  refreshSchema,
+  registerSchema,
+} from '../validations/auth.validation.js';
 import {
   addCartItemSchema,
   updateCartItemSchema,
@@ -132,6 +136,15 @@ route({
   body: loginSchema,
   success: { 200: 'Logged in' },
   errors: { 401: 'Invalid credentials' },
+});
+route({
+  method: 'post',
+  path: '/auth/refresh',
+  tag: 'Auth',
+  summary: 'Trade a refresh token for a new access token and refresh token',
+  body: refreshSchema,
+  success: { 200: 'New token pair; the old refresh token no longer works' },
+  errors: { 401: 'Invalid, used or expired refresh token' },
 });
 route({
   method: 'get',
