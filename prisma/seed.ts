@@ -49,7 +49,7 @@ async function main() {
 
   await prisma.user.upsert({
     where: { email: 'admin@example.com' },
-    update: {},
+    update: { emailVerifiedAt: new Date() }, // also fixes a database seeded before verification existed
     create: {
       email: 'admin@example.com',
       name: 'Admin',
@@ -66,7 +66,7 @@ async function main() {
     users.push(
       await prisma.user.upsert({
         where: { email },
-        update: {},
+        update: { emailVerifiedAt: new Date() }, // also fixes a database seeded before verification existed
         create: {
           email,
           name: name.charAt(0).toUpperCase() + name.slice(1),
