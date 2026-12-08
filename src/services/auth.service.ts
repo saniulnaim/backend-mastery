@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
 import prisma from '../lib/prisma.js';
 import { signToken } from '../lib/auth.js';
-import { conflict, unauthorized } from '../lib/errors.js';
+import { badRequest, conflict, unauthorized } from '../lib/errors.js';
 import {
   TOKEN_TTL,
   expiresAt,
@@ -11,6 +11,7 @@ import {
 } from '../lib/tokens.js';
 import type { User } from '../../generated/prisma/client';
 import type {
+  ChangePasswordInput,
   LoginInput,
   RefreshInput,
   RegisterInput,
@@ -128,6 +129,45 @@ export async function login(input: LoginInput) {
   }
 
   return session(user);
+}
+
+export async function logout(input: RefreshInput): Promise<void> {
+  await prisma.refreshToken.deleteMany({
+    where: { tokenHash: hashToken(input.refreshToken) },
+  });
+}
+
+/** Deletes every refresh token of the user (all devices). */
+export async function logoutAll(userId: number): Promise<void> {
+  await prisma.refreshToken.deleteMany({ where: { userId } });
+}
+
+export async function changePassword(
+  userId: number,
+  input: ChangePasswordInput,
+): Promise<void> {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+
+  if (!user) {
+    throw unauthorized();
+  }
+
+  const valid =
+    user.passwordHash !== null &&
+    (await bcrypt.compare(input.currentPassword, user.passwordHash));
+
+  // 400, not 401: a 401 would make clients think their access token expired
+  if (!valid) {
+    throw badRequest('Current password is incorrect');
+  }
+
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: userId },
+      data: { passwordHash: await bcrypt.hash(input.newPassword, 10) },
+    }),
+    prisma.refreshToken.deleteMany({ where: { userId } }),
+  ]);
 }
 
 export async function getProfile(id: number) {

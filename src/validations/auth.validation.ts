@@ -15,6 +15,17 @@ export const refreshSchema = z.strictObject({
   refreshToken: z.string().min(1).max(200),
 });
 
+export const changePasswordSchema = z
+  .strictObject({
+    currentPassword: z.string().min(1).max(72),
+    newPassword: z.string().min(8).max(72),
+  })
+  .refine((v) => v.newPassword !== v.currentPassword, {
+    message: 'New password must be different',
+    path: ['newPassword'],
+  });
+
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
 export type RefreshInput = z.infer<typeof refreshSchema>;
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;

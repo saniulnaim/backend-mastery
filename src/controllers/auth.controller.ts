@@ -3,6 +3,7 @@ import { parse } from '../lib/validate.js';
 import { currentAuth } from '../middlewares/auth.js';
 import * as authService from '../services/auth.service.js';
 import {
+  changePasswordSchema,
   loginSchema,
   refreshSchema,
   registerSchema,
@@ -18,6 +19,24 @@ export async function login(req: Request, res: Response): Promise<void> {
 
 export async function refresh(req: Request, res: Response): Promise<void> {
   res.status(200).json(await authService.refresh(parse(refreshSchema, req.body)));
+}
+
+export async function logout(req: Request, res: Response): Promise<void> {
+  await authService.logout(parse(refreshSchema, req.body));
+  res.status(204).end();
+}
+
+export async function logoutAll(_req: Request, res: Response): Promise<void> {
+  await authService.logoutAll(currentAuth(res).id);
+  res.status(204).end();
+}
+
+export async function changePassword(req: Request, res: Response): Promise<void> {
+  await authService.changePassword(
+    currentAuth(res).id,
+    parse(changePasswordSchema, req.body),
+  );
+  res.status(204).end();
 }
 
 export async function me(_req: Request, res: Response): Promise<void> {

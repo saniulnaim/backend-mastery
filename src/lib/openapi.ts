@@ -6,6 +6,7 @@ import {
 import { z } from 'zod';
 
 import {
+  changePasswordSchema,
   loginSchema,
   refreshSchema,
   registerSchema,
@@ -145,6 +146,32 @@ route({
   body: refreshSchema,
   success: { 200: 'New token pair; the old refresh token no longer works' },
   errors: { 401: 'Invalid, used or expired refresh token' },
+});
+route({
+  method: 'post',
+  path: '/auth/logout',
+  tag: 'Auth',
+  summary: 'Revoke a refresh token (log out this device)',
+  body: refreshSchema,
+  success: { 204: 'Logged out; also returned for unknown tokens' },
+});
+route({
+  method: 'post',
+  path: '/auth/logout-all',
+  tag: 'Auth',
+  summary: 'Revoke every refresh token of the current user (log out everywhere)',
+  access: 'user',
+  success: { 204: 'All sessions ended' },
+});
+route({
+  method: 'post',
+  path: '/auth/change-password',
+  tag: 'Auth',
+  summary: 'Change the password and end all sessions',
+  access: 'user',
+  body: changePasswordSchema,
+  success: { 204: 'Password changed; all refresh tokens revoked' },
+  errors: { 400: 'Validation failed or current password is incorrect' },
 });
 route({
   method: 'get',

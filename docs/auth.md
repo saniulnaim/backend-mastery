@@ -47,9 +47,9 @@ returns the same 401 as a wrong password).
 | POST | `/auth/login` | - | `{ email, password }` | 200 `{ user, token, refreshToken }` | done |
 | GET | `/auth/me` | U | - | 200 `user` | done |
 | POST | `/auth/refresh` | - | `{ refreshToken }` | 200 `{ user, token, refreshToken }` | done |
-| POST | `/auth/logout` | - | `{ refreshToken }` | 204 | step 4 |
-| POST | `/auth/logout-all` | U | - | 204 | step 4 |
-| POST | `/auth/change-password` | U | `{ currentPassword, newPassword }` | 204 | step 4 |
+| POST | `/auth/logout` | - | `{ refreshToken }` | 204 | done |
+| POST | `/auth/logout-all` | U | - | 204 | done |
+| POST | `/auth/change-password` | U | `{ currentPassword, newPassword }` | 204 | done |
 | POST | `/auth/send-verification` | U | - | 202 | step 5 |
 | GET | `/auth/verify-email` | - | `?token=` | 200 | step 5 |
 | POST | `/auth/forgot-password` | - | `{ email }` | 202, always | step 6 |
@@ -63,7 +63,7 @@ Errors keep the project format: 400 validation, 401 bad or expired credentials/t
 
 1. **Never reveal whether an email exists.** `forgot-password` answers 202 for known and
    unknown addresses alike. Login says only "Invalid email or password".
-2. **Changing or resetting a password revokes all refresh tokens**, so a stolen session
+2. **Changing or resetting a password deletes all refresh tokens**, so a stolen session
    stops working.
 3. **Email is a dev outbox.** Messages go through a `Mailer` interface. The dev
    implementation logs them and keeps them in memory so tests can read the token. A real
@@ -78,3 +78,14 @@ Errors keep the project format: 400 validation, 401 bad or expired credentials/t
 
 - `POST /auth/login` skips the bcrypt comparison for an unknown email, so it answers
   faster than for a wrong password. That timing difference lets an attacker list emails.
+
+## Logout versus rotation
+
+- **Logout, logout-all and change-password delete** refresh tokens. A deleted token that
+  shows up again is just unknown: plain 401, nothing else happens.
+- **Rotation marks the old token revoked** (it keeps the row). Only a *rotated* token that
+  comes back is treated as stolen, and then all of the user's tokens are revoked.
+- Why: otherwise a late refresh request from a device that just logged out would sign the
+  user out on every device.
+- A wrong `currentPassword` returns **400**, not 401. A 401 tells clients "your access
+  token expired" and sends them into a refresh loop.
