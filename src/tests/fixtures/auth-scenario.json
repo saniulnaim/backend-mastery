@@ -1,0 +1,187 @@
+{
+  "_readme": "One auth conversation, replayed by BOTH projects (project-express/src/tests/auth-parity.test.ts and project-nestjs/test/auth-parity.e2e-spec.ts). Keep the two copies of this file identical. {{name}} is replaced with a saved value; \"<string>\" matches any non-empty string; an expected body only has to be a subset of the real one.",
+  "steps": [
+    {
+      "name": "register",
+      "request": { "method": "POST", "path": "/auth/register", "body": { "email": "jane@example.com", "password": "password123", "name": "Jane" } },
+      "expect": { "status": 201, "body": { "user": { "email": "jane@example.com", "name": "Jane", "role": "CUSTOMER", "emailVerified": false }, "token": "<string>", "refreshToken": "<string>" } },
+      "save": { "token": "token", "refreshToken": "refreshToken" }
+    },
+    {
+      "name": "register again with the same email",
+      "request": { "method": "POST", "path": "/auth/register", "body": { "email": "jane@example.com", "password": "password123", "name": "Jane" } },
+      "expect": { "status": 409, "body": { "message": "Email already registered" } }
+    },
+    {
+      "name": "register with a short password",
+      "request": { "method": "POST", "path": "/auth/register", "body": { "email": "x@example.com", "password": "short", "name": "X" } },
+      "expect": { "status": 400, "body": { "message": "Validation failed" } }
+    },
+    {
+      "name": "login with a wrong password",
+      "request": { "method": "POST", "path": "/auth/login", "body": { "email": "jane@example.com", "password": "wrong-password" } },
+      "expect": { "status": 401, "body": { "message": "Invalid email or password" } }
+    },
+    {
+      "name": "me without a token",
+      "request": { "method": "GET", "path": "/auth/me" },
+      "expect": { "status": 401, "body": { "message": "Unauthorized" } }
+    },
+    {
+      "name": "me with the token",
+      "request": { "method": "GET", "path": "/auth/me", "token": "{{token}}" },
+      "expect": { "status": 200, "body": { "email": "jane@example.com", "emailVerified": false } }
+    },
+    {
+      "name": "checkout before the email is verified",
+      "request": { "method": "POST", "path": "/orders", "token": "{{token}}" },
+      "expect": { "status": 403, "body": { "message": "Email not verified" } }
+    },
+    {
+      "name": "read the verification email",
+      "mail": { "to": "jane@example.com", "regex": "token=([A-Za-z0-9_-]+)", "saveAs": "verifyToken" }
+    },
+    {
+      "name": "verify with a wrong token",
+      "request": { "method": "GET", "path": "/auth/verify-email?token=not-a-token" },
+      "expect": { "status": 400, "body": { "message": "Invalid or expired token" } }
+    },
+    {
+      "name": "verify with the emailed token",
+      "request": { "method": "GET", "path": "/auth/verify-email?token={{verifyToken}}" },
+      "expect": { "status": 200, "body": { "message": "Email verified" } }
+    },
+    {
+      "name": "verify with the same token again",
+      "request": { "method": "GET", "path": "/auth/verify-email?token={{verifyToken}}" },
+      "expect": { "status": 400, "body": { "message": "Invalid or expired token" } }
+    },
+    {
+      "name": "send-verification when already verified",
+      "request": { "method": "POST", "path": "/auth/send-verification", "token": "{{token}}" },
+      "expect": { "status": 409, "body": { "message": "Email already verified" } }
+    },
+    {
+      "name": "checkout with an empty cart (now past the verified check)",
+      "request": { "method": "POST", "path": "/orders", "token": "{{token}}" },
+      "expect": { "status": 409, "body": { "message": "Cart is empty" } }
+    },
+    {
+      "name": "refresh",
+      "request": { "method": "POST", "path": "/auth/refresh", "body": { "refreshToken": "{{refreshToken}}" } },
+      "expect": { "status": 200, "body": { "user": { "email": "jane@example.com", "emailVerified": true }, "token": "<string>", "refreshToken": "<string>" } },
+      "save": { "newRefreshToken": "refreshToken" }
+    },
+    {
+      "name": "replay the old refresh token",
+      "request": { "method": "POST", "path": "/auth/refresh", "body": { "refreshToken": "{{refreshToken}}" } },
+      "expect": { "status": 401, "body": { "message": "Invalid refresh token" } }
+    },
+    {
+      "name": "the newest refresh token is revoked by the replay",
+      "request": { "method": "POST", "path": "/auth/refresh", "body": { "refreshToken": "{{newRefreshToken}}" } },
+      "expect": { "status": 401, "body": { "message": "Invalid refresh token" } }
+    },
+    {
+      "name": "forgot-password for a known email",
+      "request": { "method": "POST", "path": "/auth/forgot-password", "body": { "email": "jane@example.com" } },
+      "expect": { "status": 202, "body": { "message": "If that email has an account, a reset link has been sent" } }
+    },
+    {
+      "name": "forgot-password for an unknown email (same answer)",
+      "request": { "method": "POST", "path": "/auth/forgot-password", "body": { "email": "nobody@example.com" } },
+      "expect": { "status": 202, "body": { "message": "If that email has an account, a reset link has been sent" } }
+    },
+    {
+      "name": "read the reset email",
+      "mail": { "to": "jane@example.com", "regex": "\\n([A-Za-z0-9_-]{43})\\n", "saveAs": "resetToken" }
+    },
+    {
+      "name": "reset with a wrong token",
+      "request": { "method": "POST", "path": "/auth/reset-password", "body": { "token": "not-a-token", "newPassword": "brandnewpass1" } },
+      "expect": { "status": 400, "body": { "message": "Invalid or expired token" } }
+    },
+    {
+      "name": "reset with a short password",
+      "request": { "method": "POST", "path": "/auth/reset-password", "body": { "token": "{{resetToken}}", "newPassword": "short" } },
+      "expect": { "status": 400, "body": { "message": "Validation failed" } }
+    },
+    {
+      "name": "reset with the emailed token",
+      "request": { "method": "POST", "path": "/auth/reset-password", "body": { "token": "{{resetToken}}", "newPassword": "brandnewpass1" } },
+      "expect": { "status": 204 }
+    },
+    {
+      "name": "login with the old password",
+      "request": { "method": "POST", "path": "/auth/login", "body": { "email": "jane@example.com", "password": "password123" } },
+      "expect": { "status": 401, "body": { "message": "Invalid email or password" } }
+    },
+    {
+      "name": "login with the new password",
+      "request": { "method": "POST", "path": "/auth/login", "body": { "email": "jane@example.com", "password": "brandnewpass1" } },
+      "expect": { "status": 200, "body": { "token": "<string>", "refreshToken": "<string>" } },
+      "save": { "token": "token", "refreshToken": "refreshToken" }
+    },
+    {
+      "name": "change-password without a token",
+      "request": { "method": "POST", "path": "/auth/change-password", "body": { "currentPassword": "brandnewpass1", "newPassword": "changedpass12" } },
+      "expect": { "status": 401, "body": { "message": "Unauthorized" } }
+    },
+    {
+      "name": "change-password with a wrong current password",
+      "request": { "method": "POST", "path": "/auth/change-password", "token": "{{token}}", "body": { "currentPassword": "wrong-password", "newPassword": "changedpass12" } },
+      "expect": { "status": 400, "body": { "message": "Current password is incorrect" } }
+    },
+    {
+      "name": "change-password",
+      "request": { "method": "POST", "path": "/auth/change-password", "token": "{{token}}", "body": { "currentPassword": "brandnewpass1", "newPassword": "changedpass12" } },
+      "expect": { "status": 204 }
+    },
+    {
+      "name": "the old session ended with the password change",
+      "request": { "method": "POST", "path": "/auth/refresh", "body": { "refreshToken": "{{refreshToken}}" } },
+      "expect": { "status": 401, "body": { "message": "Invalid refresh token" } }
+    },
+    {
+      "name": "login with the changed password",
+      "request": { "method": "POST", "path": "/auth/login", "body": { "email": "jane@example.com", "password": "changedpass12" } },
+      "expect": { "status": 200 },
+      "save": { "token": "token", "refreshToken": "refreshToken" }
+    },
+    {
+      "name": "logout",
+      "request": { "method": "POST", "path": "/auth/logout", "body": { "refreshToken": "{{refreshToken}}" } },
+      "expect": { "status": 204 }
+    },
+    {
+      "name": "refresh after logout",
+      "request": { "method": "POST", "path": "/auth/refresh", "body": { "refreshToken": "{{refreshToken}}" } },
+      "expect": { "status": 401, "body": { "message": "Invalid refresh token" } }
+    },
+    {
+      "name": "logout-all",
+      "request": { "method": "POST", "path": "/auth/logout-all", "token": "{{token}}" },
+      "expect": { "status": 204 }
+    },
+    {
+      "name": "google sign-in when it is not configured",
+      "request": { "method": "POST", "path": "/auth/google", "body": { "idToken": "some-token" } },
+      "expect": { "status": 503, "body": { "message": "Google login is not configured" } }
+    },
+    {
+      "name": "google sign-in with a bad body",
+      "request": { "method": "POST", "path": "/auth/google", "body": {} },
+      "expect": { "status": 400, "body": { "message": "Validation failed" } }
+    },
+    {
+      "name": "invalid JSON body",
+      "request": { "method": "POST", "path": "/auth/login", "rawBody": "{\"email\": " },
+      "expect": { "status": 400, "body": { "message": "Invalid JSON body" } }
+    },
+    {
+      "name": "unknown route",
+      "request": { "method": "GET", "path": "/auth/nope" },
+      "expect": { "status": 404, "body": { "message": "Route not found" } }
+    }
+  ]
+}

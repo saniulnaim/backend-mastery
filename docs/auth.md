@@ -150,3 +150,9 @@ client's IP is used, not the proxy's. Use a shared store (Redis) for multiple in
 | `APP_URL` | base of the email verification link | `http://localhost:3000` |
 | `GOOGLE_CLIENT_ID` | accepting Google ID tokens | unset: `/auth/google` answers 503 |
 | `AUTH_RATE_LIMIT_MAX` | requests per 15 min on limited routes | 10 |
+
+## Parity with NestJS (Day 14)
+
+`src/tests/auth-parity.test.ts` replays `src/tests/fixtures/auth-scenario.json`, the same
+36-step conversation the NestJS project replays. Keep the two copies identical (the NestJS
+parity test fails if they differ). Comparison: `project-nestjs/docs/auth-comparison.md`.
