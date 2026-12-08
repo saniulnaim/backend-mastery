@@ -52,8 +52,8 @@ returns the same 401 as a wrong password).
 | POST | `/auth/change-password` | U | `{ currentPassword, newPassword }` | 204 | done |
 | POST | `/auth/send-verification` | U | - | 202 | done |
 | GET | `/auth/verify-email` | - | `?token=` | 200 | done |
-| POST | `/auth/forgot-password` | - | `{ email }` | 202, always | step 6 |
-| POST | `/auth/reset-password` | - | `{ token, newPassword }` | 204 | step 6 |
+| POST | `/auth/forgot-password` | - | `{ email }` | 202, always | done |
+| POST | `/auth/reset-password` | - | `{ token, newPassword }` | 204 | done |
 | POST | `/auth/google` | - | `{ idToken }` | 200 `{ user, token, refreshToken }` | step 7 |
 
 Errors keep the project format: 400 validation, 401 bad or expired credentials/token,
@@ -104,3 +104,16 @@ Errors keep the project format: 400 validation, 401 bad or expired credentials/t
 - Seeded users are created already verified. Users created before this step are
   unverified and must verify before checkout.
 - `APP_URL` (default `http://localhost:3000`) is the base of the link in the email.
+
+## Password reset
+
+- `POST /auth/forgot-password` always answers 202 with the same message. For an unknown
+  address nothing is sent and nothing is stored.
+- The email carries the reset token itself (there is no web page in this API to open).
+  A front end would put it in a link. It is valid for 1 hour, works once, and only the
+  newest token works.
+- `POST /auth/reset-password` sets the new password, deletes **all** refresh tokens, and
+  marks the email verified (opening the email proves ownership).
+- A Google-only account can use this flow to set its first password.
+- Known gap (Day 14): for an unknown address the server skips the database write and the
+  mail send, so it answers a little faster. Sending mail in the background would close it.

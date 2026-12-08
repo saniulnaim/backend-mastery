@@ -13,9 +13,11 @@ import {
 import type { TokenType, User } from '../../generated/prisma/client';
 import type {
   ChangePasswordInput,
+  ForgotPasswordInput,
   LoginInput,
   RefreshInput,
   RegisterInput,
+  ResetPasswordInput,
 } from '../validations/auth.validation.js';
 
 const publicUser = (user: User) => ({
@@ -268,6 +270,79 @@ export async function changePassword(
     }),
     prisma.refreshToken.deleteMany({ where: { userId } }),
   ]);
+}
+
+/**
+ * Emails a reset link if the address belongs to a user. The caller always gets
+ * the same answer, so this cannot be used to find out who has an account.
+ */
+export async function forgotPassword(input: ForgotPasswordInput): Promise<void> {
+  const user = await prisma.user.findUnique({ where: { email: input.email } });
+
+  if (!user) {
+    return;
+  }
+
+  const token = await issueVerificationToken(
+    user.id,
+    'PASSWORD_RESET',
+    TOKEN_TTL.passwordReset,
+  );
+
+  await getMailer().send({
+    to: user.email,
+    subject: 'Reset your password',
+    text:
+      `Hi ${user.name},\n\nSomeone asked to reset your password. To choose a new ` +
+      `one, use this token within 1 hour:\n${token}\n\n` +
+      `If it was not you, ignore this email: your password has not changed.\n`,
+  });
+}
+
+/**
+ * Sets a new password with a token from the reset email. The token works once.
+ * All refresh tokens are deleted, so every old session ends. Opening the email
+ * proves the address is the user's, so it also counts as verified.
+ */
+export async function resetPassword(input: ResetPasswordInput): Promise<void> {
+  const invalid = () => badRequest('Invalid or expired token');
+
+  const stored = await prisma.verificationToken.findUnique({
+    where: { tokenHash: hashToken(input.token) },
+  });
+
+  if (
+    !stored ||
+    stored.type !== 'PASSWORD_RESET' ||
+    stored.usedAt ||
+    isExpired(stored.expiresAt)
+  ) {
+    throw invalid();
+  }
+
+  const passwordHash = await bcrypt.hash(input.newPassword, 10);
+
+  await prisma.$transaction(async (tx) => {
+    // only one request can flip usedAt from null; a parallel one gets count 0
+    const { count } = await tx.verificationToken.updateMany({
+      where: { id: stored.id, usedAt: null },
+      data: { usedAt: new Date() },
+    });
+
+    if (count === 0) {
+      throw invalid();
+    }
+
+    await tx.user.update({
+      where: { id: stored.userId },
+      data: { passwordHash },
+    });
+    await tx.user.updateMany({
+      where: { id: stored.userId, emailVerifiedAt: null },
+      data: { emailVerifiedAt: new Date() },
+    });
+    await tx.refreshToken.deleteMany({ where: { userId: stored.userId } });
+  });
 }
 
 export async function getProfile(id: number) {

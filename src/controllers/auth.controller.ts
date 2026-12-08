@@ -4,9 +4,11 @@ import { currentAuth } from '../middlewares/auth.js';
 import * as authService from '../services/auth.service.js';
 import {
   changePasswordSchema,
+  forgotPasswordSchema,
   loginSchema,
   refreshSchema,
   registerSchema,
+  resetPasswordSchema,
   verifyEmailQuerySchema,
 } from '../validations/auth.validation.js';
 
@@ -49,6 +51,18 @@ export async function verifyEmail(req: Request, res: Response): Promise<void> {
   const { token } = parse(verifyEmailQuerySchema, req.query);
   await authService.verifyEmail(token);
   res.status(200).json({ message: 'Email verified' });
+}
+
+export async function forgotPassword(req: Request, res: Response): Promise<void> {
+  await authService.forgotPassword(parse(forgotPasswordSchema, req.body));
+  res.status(202).json({
+    message: 'If that email has an account, a reset link has been sent',
+  });
+}
+
+export async function resetPassword(req: Request, res: Response): Promise<void> {
+  await authService.resetPassword(parse(resetPasswordSchema, req.body));
+  res.status(204).end();
 }
 
 export async function me(_req: Request, res: Response): Promise<void> {

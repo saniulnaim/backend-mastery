@@ -7,9 +7,11 @@ import { z } from 'zod';
 
 import {
   changePasswordSchema,
+  forgotPasswordSchema,
   loginSchema,
   refreshSchema,
   registerSchema,
+  resetPasswordSchema,
   verifyEmailQuerySchema,
 } from '../validations/auth.validation.js';
 import {
@@ -191,6 +193,23 @@ route({
   query: verifyEmailQuerySchema,
   success: { 200: 'Email verified' },
   errors: { 400: 'Invalid, used or expired token' },
+});
+route({
+  method: 'post',
+  path: '/auth/forgot-password',
+  tag: 'Auth',
+  summary: 'Email a password reset token',
+  body: forgotPasswordSchema,
+  success: { 202: 'Always returned, whether or not the email has an account' },
+});
+route({
+  method: 'post',
+  path: '/auth/reset-password',
+  tag: 'Auth',
+  summary: 'Set a new password with the token from the reset email',
+  body: resetPasswordSchema,
+  success: { 204: 'Password changed; all sessions ended' },
+  errors: { 400: 'Validation failed, or the token is invalid, used or expired' },
 });
 route({
   method: 'get',
