@@ -7,11 +7,13 @@ export function registerConnectionHandlers(io: Server, socket: Socket): void {
   console.log(`[socket] connected    ${socket.id} (online: ${onlineCount(io)})`);
 
   // Tell the client the connection is ready and who it is.
-  socket.emit('welcome', {
-    socketId: socket.id,
-    online: onlineCount(io),
-    connectedAt: new Date(connectedAt).toISOString(),
-  });
+  setTimeout(() => {
+    socket.emit('welcome', {
+      socketId: socket.id,
+      online: onlineCount(io),
+      connectedAt: new Date(connectedAt).toISOString(),
+    });
+  }, 300);
 
   // Client asks the server to close its connection (e.g. "log out" button).
   socket.on('leave', () => {
