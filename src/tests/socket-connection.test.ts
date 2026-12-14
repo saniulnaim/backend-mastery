@@ -2,17 +2,18 @@ import { createServer, type Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import type { Server } from 'socket.io';
+import type { AppServer } from '../socket/types.js';
 import { io as connect, type Socket as ClientSocket } from 'socket.io-client';
 
 import app from '../app';
+import { signToken } from '../lib/auth.js';
 import { createSocketServer } from '../socket/index.js';
 import { onlineCount } from '../socket/handlers/connection.handler.js';
 
 type Welcome = { socketId: string; online: number; connectedAt: string };
 
 let httpServer: HttpServer;
-let io: Server;
+let io: AppServer;
 let url: string;
 const clients: ClientSocket[] = [];
 
@@ -33,7 +34,9 @@ afterAll(async () => {
 });
 
 function newClient(): ClientSocket {
-  const client = connect(url, { transports: ['websocket'], forceNew: true });
+  // Sockets require a JWT now (see socket-auth.test.ts for the rejections).
+  const token = signToken({ id: 1, role: 'CUSTOMER' });
+  const client = connect(url, { transports: ['websocket'], forceNew: true, auth: { token } });
   clients.push(client);
   return client;
 }
