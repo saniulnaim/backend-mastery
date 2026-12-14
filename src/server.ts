@@ -6,9 +6,8 @@ import { createSocketServer } from './socket/index.js';
 
 const port = Number(process.env.PORT) || 3000;
 
-// One http.Server shared by Express (HTTP) and Socket.IO (WebSocket).
-const httpServer = createServer(app);
-createSocketServer(httpServer);
+const httpServer = createServer(app); // for http
+createSocketServer(httpServer); // for websocket
 
 httpServer.listen(port, () => {
   console.log(`Server running at http://localhost:${port}`);
