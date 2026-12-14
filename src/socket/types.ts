@@ -1,0 +1,16 @@
+import type { DefaultEventsMap, Server, Socket } from 'socket.io';
+
+import type { AuthPayload } from '../lib/auth.js';
+
+// By default, Socket.IO doesn't know what is stored inside `socket.data`. It treats it as `any`.
+// As a result, TypeScript cannot catch typos like `socket.data.usr.id`.
+// So we are using this ts
+export interface SocketData {
+  user: AuthPayload;
+  tokenExpiresAt: number; // ms timestamp from the JWT's exp claim
+}
+
+// Socket.IO's `Server` and `Socket` types have four generic type parameters.
+// (1. client->server, 2. server->client, 3. server<->server events and 4. shape of SocketData).
+export type AppServer = Server<DefaultEventsMap, DefaultEventsMap, DefaultEventsMap, SocketData>;
+export type AppSocket = Socket<DefaultEventsMap, DefaultEventsMap, DefaultEventsMap, SocketData>;
