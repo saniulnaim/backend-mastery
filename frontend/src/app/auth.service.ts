@@ -40,6 +40,14 @@ export class AuthService {
       .pipe(tap((session) => this.save(session)));
   }
 
+  // The access token lives 15 minutes. This gets a new one with the refresh token.
+  refresh(): Observable<Session> {
+    const refreshToken = localStorage.getItem('refreshToken');
+    return this.http
+      .post<Session>(`${API_URL}/auth/refresh`, { refreshToken })
+      .pipe(tap((session) => this.save(session)));
+  }
+
   logout(): void {
     const refreshToken = localStorage.getItem('refreshToken');
     if (refreshToken) {
