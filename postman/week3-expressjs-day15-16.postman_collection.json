@@ -1,0 +1,448 @@
+{
+  "info": {
+    "name": "Week 3 · Express JS · Day 15–16",
+    "description": "Socket.IO work of Week 3, Day 15–16. Each part is a folder, one per topic of the plan.\n\nBefore running: start the server (npm run dev). Then run the folders top to bottom, without long pauses between requests.\n\nSocket.IO starts every connection with HTTP long-polling, so plain HTTP requests can drive it:\n- GET  {{baseUrl}}/socket.io/?EIO=4&transport=polling            -> handshake, returns a sid\n- POST ...&sid={{sid}} with a packet in the body                -> client sends to server (answer: ok)\n- GET  ...&sid={{sid}}                                           -> read what the server queued\n\nPackets: 0 open · 1 close · 2 ping · 3 pong · 40 connect · 41 disconnect · 42 event. Several packets in one response are separated by \\x1e.\n\nWatch the server terminal while running: it prints \"Socket connected: <id>\" and \"Socket disconnected: <id> (<reason>)\".",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Part 1 · Socket.IO Setup with the Express HTTP Server",
+      "description": "Checks the first Socket.IO topic: one http.Server shared by Express and Socket.IO (src/server.ts, src/socket/index.ts).\n\nNo token is needed yet: JWT authentication is the next topic.",
+      "item": [
+        {
+          "name": "1. Same port: Express still works",
+          "description": "Express and Socket.IO share one http.Server. Normal routes still go to Express; /socket.io/* goes to Socket.IO.",
+          "item": [
+            {
+              "name": "Health (Express route)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/health",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "health"
+                  ]
+                },
+                "description": "A normal Express route on the same port as Socket.IO."
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Socket.IO client library",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/socket.io/socket.io.js",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "socket.io",
+                    "socket.io.js"
+                  ]
+                },
+                "description": "Socket.IO also serves its browser client at this path (serveClient). A browser page can load it with <script src=\"/socket.io/socket.io.js\">."
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                      "pm.test('is JavaScript', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('javascript'));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "2. Connect and disconnect",
+          "description": "The full life of one client: handshake, connect, then the client disconnects. The server logs both.",
+          "item": [
+            {
+              "name": "Handshake (saves sid)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/socket.io/?EIO=4&transport=polling",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "socket.io",
+                    ""
+                  ],
+                  "query": [
+                    {
+                      "key": "EIO",
+                      "value": "4"
+                    },
+                    {
+                      "key": "transport",
+                      "value": "polling"
+                    }
+                  ]
+                },
+                "description": "Engine.IO handshake: opens a session and returns packet 0 (open) with its sid and the default heartbeat settings. Saves {{sid}}."
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                      "const text = pm.response.text();",
+                      "pm.test('open packet (0)', () => pm.expect(text[0]).to.eql('0'));",
+                      "const open = JSON.parse(text.slice(1));",
+                      "pm.test('has a session id', () => pm.expect(open.sid).to.be.a('string'));",
+                      "pm.test('default heartbeat: ping every 25s, 20s to answer', () => { pm.expect(open.pingInterval).to.eql(25000); pm.expect(open.pingTimeout).to.eql(20000); });",
+                      "pm.test('can upgrade to websocket', () => pm.expect(open.upgrades).to.include('websocket'));",
+                      "pm.collectionVariables.set('sid', open.sid);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Connect to the \"/\" namespace",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "text/plain;charset=UTF-8"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/socket.io/?EIO=4&transport=polling&sid={{sid}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "socket.io",
+                    ""
+                  ],
+                  "query": [
+                    {
+                      "key": "EIO",
+                      "value": "4"
+                    },
+                    {
+                      "key": "transport",
+                      "value": "polling"
+                    },
+                    {
+                      "key": "sid",
+                      "value": "{{sid}}"
+                    }
+                  ]
+                },
+                "description": "Packet 40 = connect. This is the moment io.on(\"connection\") runs on the server.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "40",
+                  "options": {
+                    "raw": {
+                      "language": "text"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('server accepted the packet', () => { pm.response.to.have.status(200); pm.expect(pm.response.text()).to.eql('ok'); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Read: connected",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/socket.io/?EIO=4&transport=polling&sid={{sid}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "socket.io",
+                    ""
+                  ],
+                  "query": [
+                    {
+                      "key": "EIO",
+                      "value": "4"
+                    },
+                    {
+                      "key": "transport",
+                      "value": "polling"
+                    },
+                    {
+                      "key": "sid",
+                      "value": "{{sid}}"
+                    }
+                  ]
+                },
+                "description": "The server answers 40 with the socket id. Server terminal: \"Socket connected: <id>\"."
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                      "const packets = pm.response.text().split('\\x1e');",
+                      "const connect = packets.find((p) => p.startsWith('40'));",
+                      "pm.test('connect packet (40) with a socket id', () => { pm.expect(connect).to.be.ok; pm.expect(JSON.parse(connect.slice(2)).sid).to.be.a('string'); });",
+                      "pm.collectionVariables.set('socketId', JSON.parse(connect.slice(2)).sid);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Client disconnects",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "text/plain;charset=UTF-8"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/socket.io/?EIO=4&transport=polling&sid={{sid}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "socket.io",
+                    ""
+                  ],
+                  "query": [
+                    {
+                      "key": "EIO",
+                      "value": "4"
+                    },
+                    {
+                      "key": "transport",
+                      "value": "polling"
+                    },
+                    {
+                      "key": "sid",
+                      "value": "{{sid}}"
+                    }
+                  ]
+                },
+                "description": "Packet 41 = disconnect, like socket.disconnect() in a browser. Server terminal: \"Socket disconnected: <id> (client namespace disconnect)\".",
+                "body": {
+                  "mode": "raw",
+                  "raw": "41",
+                  "options": {
+                    "raw": {
+                      "language": "text"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('server accepted the packet', () => { pm.response.to.have.status(200); pm.expect(pm.response.text()).to.eql('ok'); });"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "3. Errors from Socket.IO",
+          "description": "What the server answers when a request is wrong. These come from Engine.IO, before our code runs.",
+          "item": [
+            {
+              "name": "Unknown sid (400)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/socket.io/?EIO=4&transport=polling&sid=not-a-session",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "socket.io",
+                    ""
+                  ],
+                  "query": [
+                    {
+                      "key": "EIO",
+                      "value": "4"
+                    },
+                    {
+                      "key": "transport",
+                      "value": "polling"
+                    },
+                    {
+                      "key": "sid",
+                      "value": "not-a-session"
+                    }
+                  ]
+                },
+                "description": "A sid the server never gave out, or one whose session has ended."
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                      "pm.test('Session ID unknown', () => pm.expect(pm.response.json()).to.eql({ code: 1, message: 'Session ID unknown' }));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Old protocol version (400)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/socket.io/?EIO=3&transport=polling",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "socket.io",
+                    ""
+                  ],
+                  "query": [
+                    {
+                      "key": "EIO",
+                      "value": "3"
+                    },
+                    {
+                      "key": "transport",
+                      "value": "polling"
+                    }
+                  ]
+                },
+                "description": "EIO=3 is the protocol of Socket.IO v2. A v4 server refuses it unless allowEIO3 is set."
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                      "pm.test('Unsupported protocol version', () => pm.expect(pm.response.json().message).to.eql('Unsupported protocol version'));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Unknown transport (400)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/socket.io/?EIO=4&transport=carrier-pigeon",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "socket.io",
+                    ""
+                  ],
+                  "query": [
+                    {
+                      "key": "EIO",
+                      "value": "4"
+                    },
+                    {
+                      "key": "transport",
+                      "value": "carrier-pigeon"
+                    }
+                  ]
+                },
+                "description": "Only polling and websocket exist."
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                      "pm.test('Transport unknown', () => pm.expect(pm.response.json().message).to.eql('Transport unknown'));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000",
+      "type": "string"
+    },
+    {
+      "key": "sid",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "socketId",
+      "value": "",
+      "type": "string"
+    }
+  ]
+}
