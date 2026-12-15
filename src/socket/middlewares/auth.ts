@@ -2,11 +2,12 @@ import jwt from 'jsonwebtoken';
 import type { ExtendedError } from 'socket.io';
 
 import { verifyToken } from '../../lib/auth.js';
+import prisma from '../../lib/prisma.js';
 import type { AppSocket } from '../types.js';
 
 export type SocketAuthFailure = 'missing_token' | 'invalid_token' | 'token_expired';
 
-export function socketAuth(socket: AppSocket, next: (err?: ExtendedError) => void): void {
+export async function socketAuth(socket: AppSocket, next: (err?: ExtendedError) => void): Promise<void> {
   const token = readToken(socket);
 
   if (!token) {
@@ -24,6 +25,15 @@ export function socketAuth(socket: AppSocket, next: (err?: ExtendedError) => voi
   // verifyToken already checked the signature, so decoding here is safe.
   const { exp } = jwt.decode(token) as { exp: number };
   socket.data.tokenExpiresAt = exp * 1000;
+
+  // The JWT has no name, so read it once here for "Alice joined" notifications.
+  const { id } = socket.data.user;
+  try {
+    const user = await prisma.user.findUnique({ where: { id }, select: { name: true } });
+    socket.data.name = user?.name ?? `User #${id}`;
+  } catch {
+    socket.data.name = `User #${id}`;
+  }
 
   next();
 }
