@@ -86,6 +86,20 @@ describe('socket connection lifecycle', () => {
     expect(client.connected).toBe(false);
   });
 
+  it('tells the others when a user joins and when they leave', async () => {
+    const a = newClient();
+    await once(a, 'welcome');
+
+    const joined = once<{ userId: number; name: string; online: number }>(a, 'user:joined');
+    const b = newClient();
+    expect(await joined).toMatchObject({ userId: 1, online: 2 });
+    expect(typeof (await joined).name).toBe('string');
+
+    const left = once<{ userId: number; online: number }>(a, 'user:left');
+    b.disconnect();
+    expect(await left).toMatchObject({ userId: 1, online: 1 });
+  });
+
   it('keeps serving plain HTTP on the same port', async () => {
     const res = await fetch(`${url}/health`);
     expect(res.status).toBe(200);

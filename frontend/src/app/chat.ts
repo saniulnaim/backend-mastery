@@ -14,17 +14,22 @@ import { ChatMessage, ChatService } from './chat.service';
       <span>
         Logged in as <b>{{ auth.user()?.name }}</b>
         ({{ chat.connected() ? 'online' : 'offline' }})
+        · {{ chat.online() }} online
       </span>
       <button (click)="logout()">Logout</button>
     </header>
 
     <div class="messages">
       @for (message of chat.messages(); track message.id) {
-        <p>
-          <b>{{ sender(message) }}</b>
-          <small>{{ message.sentAt | date: 'HH:mm' }}</small><br />
-          {{ message.text }}
-        </p>
+        @if (message.notice) {
+          <p class="notice">{{ message.text }} · {{ message.sentAt | date: 'HH:mm' }}</p>
+        } @else {
+          <p>
+            <b>{{ sender(message) }}</b>
+            <small>{{ message.sentAt | date: 'HH:mm' }}</small><br />
+            {{ message.text }}
+          </p>
+        }
       } @empty {
         <p><i>No messages yet. Say hello!</i></p>
       }

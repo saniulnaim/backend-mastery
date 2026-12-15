@@ -19,6 +19,13 @@ export interface Welcome {
   connectedAt: string;
 }
 
+// Someone connected or disconnected (login, logout, closed tab).
+export interface Presence {
+  userId: number;
+  name: string;
+  online: number; // sockets connected after this change
+}
+
 // Events the CLIENT emits and the SERVER listens to (socket.on on the server).
 export interface ClientToServerEvents {
   'message:send': (payload: { text: string }) => void;
@@ -33,4 +40,6 @@ export interface ServerToClientEvents {
   'message:new': (message: ChatMessage) => void;
   typing: (payload: { userId: number; isTyping: boolean }) => void;
   'chat:error': (payload: { event: string; message: string }) => void;
+  'user:joined': (payload: Presence) => void;
+  'user:left': (payload: Presence) => void;
 }
