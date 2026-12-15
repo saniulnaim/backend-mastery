@@ -9,6 +9,14 @@ export interface ChatMessage {
   text: string;
   userId: number;
   sentAt: string;
+  notice?: boolean; // true for "Alice joined" lines, which we create ourselves
+}
+
+// Sent by the server when someone connects or disconnects.
+interface Presence {
+  userId: number;
+  name: string;
+  online: number;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -18,6 +26,7 @@ export class ChatService {
 
   messages = signal<ChatMessage[]>([]);
   connected = signal(false);
+  online = signal(0);
   error = signal('');
 
   connect(): void {
@@ -39,6 +48,13 @@ export class ChatService {
     this.socket.on('message:new', (message: ChatMessage) => {
       this.messages.update((list) => [...list, message]);
     });
+
+    // Sent once after we connect: how many people are online right now.
+    this.socket.on('welcome', (welcome: { online: number }) => this.online.set(welcome.online));
+
+    // Someone else logged in or out (or closed their tab).
+    this.socket.on('user:joined', (p: Presence) => this.notify(`${p.name} joined the chat`, p));
+    this.socket.on('user:left', (p: Presence) => this.notify(`${p.name} left the chat`, p));
 
     // The server rejected something we sent, e.g. an empty message.
     this.socket.on('chat:error', (err: { message: string }) => this.error.set(err.message));
@@ -65,6 +81,19 @@ export class ChatService {
     this.socket = null;
     this.messages.set([]);
     this.connected.set(false);
+  }
+
+  // Show a gray notice line in the chat and update the online count.
+  private notify(text: string, presence: Presence): void {
+    this.online.set(presence.online);
+    const notice: ChatMessage = {
+      id: crypto.randomUUID(),
+      text,
+      userId: presence.userId,
+      sentAt: new Date().toISOString(),
+      notice: true,
+    };
+    this.messages.update((list) => [...list, notice]);
   }
 
   // Get a new access token with the refresh token, then connect again.

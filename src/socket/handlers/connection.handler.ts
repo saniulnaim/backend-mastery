@@ -3,7 +3,7 @@ import type { AppServer, AppSocket } from '../types.js';
 export function registerConnectionHandlers(io: AppServer, socket: AppSocket): void {
   const connectedAt = Date.now();
   // Set by the auth middleware, so every connected socket has a user.
-  const { user } = socket.data;
+  const { user, name } = socket.data;
 
   // every client has a unique socket.id, for example two tabs of the same browser will have different socket.id values.
   console.log(`[socket] connected    ${socket.id} user=${user.id} (online: ${onlineCount(io)})`);
@@ -17,6 +17,9 @@ export function registerConnectionHandlers(io: AppServer, socket: AppSocket): vo
       connectedAt: new Date(connectedAt).toISOString(),
     });
   }, 300);
+
+  // Notify everyone else that this user is now online.
+  socket.broadcast.emit('user:joined', { userId: user.id, name, online: onlineCount(io) });
 
   // The JWT was only checked at handshake. Access tokens live 15 minutes but a
   // socket can stay open for hours, so close it when the token expires.
@@ -43,6 +46,8 @@ export function registerConnectionHandlers(io: AppServer, socket: AppSocket): vo
   // After full disconnect, give a message
   socket.on('disconnect', (reason) => {
     clearTimeout(expiryTimer);
+    // This socket is already gone, so io.emit reaches only the others.
+    io.emit('user:left', { userId: user.id, name, online: onlineCount(io) });
     const seconds = ((Date.now() - connectedAt) / 1000).toFixed(1);
     console.log(
       `[socket] disconnected ${socket.id} user=${user.id} after ${seconds}s (${reason}) (online: ${onlineCount(io)})`,
