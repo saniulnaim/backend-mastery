@@ -8,6 +8,7 @@ import type { ClientToServerEvents, ServerToClientEvents } from './events.js';
 // So we are using this ts
 export interface SocketData {
   user: AuthPayload;
+  name: string; // the user's display name, loaded once at handshake
   tokenExpiresAt: number; // ms timestamp from the JWT's exp claim
 }
 
