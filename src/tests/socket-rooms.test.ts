@@ -1,0 +1,111 @@
+import { createServer, type Server as HttpServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { io as connect, type Socket } from 'socket.io-client';
+
+import app from '../app';
+import { signToken } from '../lib/auth.js';
+import { createSocketServer } from '../socket/index.js';
+import type { ChatMessage, ClientToServerEvents, ServerToClientEvents } from '../socket/events.js';
+import type { AppServer } from '../socket/types.js';
+
+type ClientSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
+
+let httpServer: HttpServer;
+let io: AppServer;
+let url: string;
+const clients: ClientSocket[] = [];
+
+beforeAll(async () => {
+  httpServer = createServer(app);
+  io = createSocketServer(httpServer);
+  await new Promise<void>((resolve) => httpServer.listen(0, resolve));
+  url = `http://localhost:${(httpServer.address() as AddressInfo).port}`;
+});
+
+afterEach(() => {
+  for (const client of clients.splice(0)) client.disconnect();
+});
+
+afterAll(async () => {
+  await new Promise<void>((resolve) => io.close(() => resolve()));
+});
+
+async function newClient(userId: number): Promise<ClientSocket> {
+  const token = signToken({ id: userId, role: 'CUSTOMER' });
+  const client: ClientSocket = connect(url, { transports: ['websocket'], forceNew: true, auth: { token } });
+  clients.push(client);
+  await new Promise((resolve) => client.once('welcome', resolve));
+  return client;
+}
+
+function next<E extends keyof ServerToClientEvents>(
+  client: ClientSocket,
+  event: E,
+): Promise<Parameters<ServerToClientEvents[E]>[0]> {
+  return new Promise((resolve) => {
+    client.once(event, ((payload: Parameters<ServerToClientEvents[E]>[0]) => resolve(payload)) as never);
+  });
+}
+
+// Resolves true if `event` arrives within `ms`, false otherwise.
+function arrives(client: ClientSocket, event: keyof ServerToClientEvents, ms = 150): Promise<boolean> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(false), ms);
+    client.once(event, () => {
+      clearTimeout(timer);
+      resolve(true);
+    });
+  });
+}
+
+async function joinRoom(client: ClientSocket, room: string): Promise<string> {
+  const changed = next(client, 'room:changed');
+  client.emit('room:join', { room });
+  return (await changed).room;
+}
+
+describe('socket rooms', () => {
+  it('room:join moves the socket and confirms the (lowercased) room name', async () => {
+    const alice = await newClient(1);
+
+    expect(await joinRoom(alice, '  Tech ')).toBe('tech');
+  });
+
+  it('a message only reaches people in the same room', async () => {
+    const alice = await newClient(1);
+    const bob = await newClient(2); // stays in "general"
+    const carol = await newClient(3);
+    await joinRoom(alice, 'tech');
+    await joinRoom(carol, 'tech');
+
+    const toCarol = next(carol, 'message:new');
+    const toBob = arrives(bob, 'message:new');
+    alice.emit('message:send', { text: 'hi tech' });
+
+    expect(((await toCarol) as ChatMessage).room).toBe('tech');
+    expect(await toBob).toBe(false);
+  });
+
+  it('leaves the old room when joining a new one', async () => {
+    const alice = await newClient(1);
+    const bob = await newClient(2); // stays in "general"
+    await joinRoom(alice, 'tech');
+
+    // Alice is no longer in "general", so Bob's message must not reach her.
+    const toAlice = arrives(alice, 'message:new');
+    bob.emit('message:send', { text: 'anyone in general?' });
+
+    expect(await toAlice).toBe(false);
+  });
+
+  it('rejects an invalid room name with chat:error', async () => {
+    const alice = await newClient(1);
+
+    const error = next(alice, 'chat:error');
+    alice.emit('room:join', { room: 'no spaces!' });
+
+    expect((await error).event).toBe('room:join');
+  });
+});

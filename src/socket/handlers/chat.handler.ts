@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import type { z } from 'zod';
 
 import { sendMessageSchema, typingSchema } from '../../validations/chat.validation.js';
 import type { ChatMessage } from '../events.js';
 import type { AppServer, AppSocket } from '../types.js';
+import { validate } from '../validate.js';
 
 // Listening = socket.on(event, handler)  -> runs when THIS client emits `event`
 // Emitting  = three ways, depending on who should receive it:
@@ -39,23 +39,4 @@ export function registerChatHandlers(io: AppServer, socket: AppSocket): void {
     socket.to(socket.data.room).emit('typing', { userId: user.id, isTyping: data.isTyping });
   });
 }
-
-function validate<S extends z.ZodType>(
-  socket: AppSocket,
-  event: string,
-  schema: S,
-  payload: unknown,
-): z.output<S> | undefined {
-  const result = schema.safeParse(payload);
-
-  if (!result.success) {
-    // only the sender gets the error, not everyone else
-    socket.emit('chat:error', {
-      event,
-      message: result.error.issues[0]?.message ?? 'Invalid payload',
-    });
-    return undefined;
-  }
-
-  return result.data;
-}
+
