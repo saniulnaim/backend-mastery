@@ -32,6 +32,7 @@ export interface ClientToServerEvents {
   'message:send': (payload: { text: string }) => void;
   typing: (payload: { isTyping: boolean }) => void;
   leave: () => void;
+  'room:join': (payload: { room: string }) => void;
 }
 
 // Events the SERVER emits and the CLIENT listens to.
@@ -43,4 +44,5 @@ export interface ServerToClientEvents {
   'chat:error': (payload: { event: string; message: string }) => void;
   'user:joined': (payload: Presence) => void;
   'user:left': (payload: Presence) => void;
+  'room:changed': (payload: { room: string }) => void; // only to the socket that switched
 }
