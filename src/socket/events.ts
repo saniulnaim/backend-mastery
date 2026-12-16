@@ -9,6 +9,7 @@ export interface ChatMessage {
   id: string;
   text: string;
   userId: number;
+  room: string; // the room it was sent to
   sentAt: string; // ISO date
 }
 
