@@ -8,6 +8,7 @@ export interface ChatMessage {
   id: string;
   text: string;
   userId: number;
+  room?: string; // missing on our own notice lines
   sentAt: string;
   notice?: boolean; // true for "Alice joined" lines, which we create ourselves
 }
@@ -28,6 +29,7 @@ export class ChatService {
   connected = signal(false);
   online = signal(0);
   error = signal('');
+  room = signal('general'); // the room we are in right now
 
   connect(): void {
     if (this.socket) return;
@@ -40,6 +42,15 @@ export class ChatService {
     this.socket.on('connect', () => {
       this.connected.set(true);
       this.error.set('');
+      // The server puts every new connection in "general". After a reconnect
+      // (e.g. token refresh) go back to the room we were in.
+      if (this.room() !== 'general') this.joinRoom(this.room());
+    });
+
+    // The server confirms the switch. Old messages belong to the old room, so clear them.
+    this.socket.on('room:changed', ({ room }: { room: string }) => {
+      if (room !== this.room()) this.messages.set([]);
+      this.room.set(room);
     });
 
     this.socket.on('disconnect', () => this.connected.set(false));
@@ -76,11 +87,17 @@ export class ChatService {
     this.socket?.emit('message:send', { text });
   }
 
+  // Ask the server to move us. The room only changes when 'room:changed' comes back.
+  joinRoom(room: string): void {
+    this.socket?.emit('room:join', { room });
+  }
+
   disconnect(): void {
     this.socket?.disconnect();
     this.socket = null;
     this.messages.set([]);
     this.connected.set(false);
+    this.room.set('general');
   }
 
   // Show a gray notice line in the chat and update the online count.
