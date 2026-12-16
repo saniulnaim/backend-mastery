@@ -100,6 +100,32 @@ describe('socket rooms', () => {
     expect(await toAlice).toBe(false);
   });
 
+  it('tells the old room "left" and the new room "joined" when someone switches', async () => {
+    const alice = await newClient(1);
+    const bob = await newClient(2); // stays in "general"
+    const carol = await newClient(3);
+    await joinRoom(carol, 'tech');
+
+    const toBob = next(bob, 'room:user-left');
+    const toCarol = next(carol, 'room:user-joined');
+    const echoedToAlice = arrives(alice, 'room:user-joined');
+    await joinRoom(alice, 'tech');
+
+    expect(await toBob).toMatchObject({ userId: 1, room: 'general' });
+    expect(await toCarol).toMatchObject({ userId: 1, room: 'tech' });
+    expect(await echoedToAlice).toBe(false); // the one who switched gets room:changed instead
+  });
+
+  it('sends no notices when joining the room you are already in', async () => {
+    const alice = await newClient(1);
+    const bob = await newClient(2);
+
+    const toBob = arrives(bob, 'room:user-joined');
+    await joinRoom(alice, 'general');
+
+    expect(await toBob).toBe(false);
+  });
+
   it('rejects an invalid room name with chat:error', async () => {
     const alice = await newClient(1);
 
