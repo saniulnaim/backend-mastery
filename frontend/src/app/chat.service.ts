@@ -20,6 +20,13 @@ interface Presence {
   online: number;
 }
 
+// Sent to the others in a room when someone switches into or out of it.
+interface RoomPresence {
+  userId: number;
+  name: string;
+  room: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class ChatService {
   private auth = inject(AuthService);
@@ -63,9 +70,19 @@ export class ChatService {
     // Sent once after we connect: how many people are online right now.
     this.socket.on('welcome', (welcome: { online: number }) => this.online.set(welcome.online));
 
-    // Someone else logged in or out (or closed their tab).
-    this.socket.on('user:joined', (p: Presence) => this.notify(`${p.name} joined the chat`, p));
-    this.socket.on('user:left', (p: Presence) => this.notify(`${p.name} left the chat`, p));
+    // Someone else logged in or out (or closed their tab). Sent to everyone, any room.
+    this.socket.on('user:joined', (p: Presence) => {
+      this.online.set(p.online);
+      this.notify(`${p.name} logged in`);
+    });
+    this.socket.on('user:left', (p: Presence) => {
+      this.online.set(p.online);
+      this.notify(`${p.name} logged out`);
+    });
+
+    // Someone switched into or out of our room.
+    this.socket.on('room:user-joined', (p: RoomPresence) => this.notify(`${p.name} joined #${p.room}`));
+    this.socket.on('room:user-left', (p: RoomPresence) => this.notify(`${p.name} left #${p.room}`));
 
     // The server rejected something we sent, e.g. an empty message.
     this.socket.on('chat:error', (err: { message: string }) => this.error.set(err.message));
@@ -100,13 +117,12 @@ export class ChatService {
     this.room.set('general');
   }
 
-  // Show a gray notice line in the chat and update the online count.
-  private notify(text: string, presence: Presence): void {
-    this.online.set(presence.online);
+  // Show a gray notice line in the chat.
+  private notify(text: string): void {
     const notice: ChatMessage = {
       id: crypto.randomUUID(),
       text,
-      userId: presence.userId,
+      userId: 0, // not from a user
       sentAt: new Date().toISOString(),
       notice: true,
     };

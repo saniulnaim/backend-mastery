@@ -18,12 +18,26 @@ export function registerRoomHandlers(socket: AppSocket): void {
     const data = validate(socket, 'room:join', joinRoomSchema, payload);
     if (!data) return;
 
+    const oldRoom = socket.data.room;
+    const newRoom = data.room;
+    const who = { userId: socket.data.user.id, name: socket.data.name };
+
+    // Already there: just confirm, no notices.
+    if (newRoom === oldRoom) {
+      socket.emit('room:changed', { room: newRoom });
+      return;
+    }
+
     // One room at a time: leave the old one first.
-    socket.leave(socket.data.room);
-    socket.join(data.room);
-    socket.data.room = data.room;
+    // socket.to(room) skips this socket, so only the others get the notice.
+    socket.to(oldRoom).emit('room:user-left', { ...who, room: oldRoom });
+    socket.leave(oldRoom);
+
+    socket.join(newRoom);
+    socket.data.room = newRoom;
+    socket.to(newRoom).emit('room:user-joined', { ...who, room: newRoom });
 
     // Tell the client which room it is in now (the name may have been lowercased).
-    socket.emit('room:changed', { room: data.room });
+    socket.emit('room:changed', { room: newRoom });
   });
 }
