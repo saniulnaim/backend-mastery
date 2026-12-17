@@ -64,7 +64,7 @@ function arrives(client: ClientSocket, event: keyof ServerToClientEvents, ms = 1
 }
 
 describe('socket events', () => {
-  it('io.emit: a message reaches every client, sender included', async () => {
+  it('io.to(room).emit: a message reaches everyone in the room, sender included', async () => {
     const alice = await newClient(1);
     const bob = await newClient(2);
 
@@ -76,10 +76,12 @@ describe('socket events', () => {
     expect(a).toEqual(b);
     expect(a.text).toBe('hello'); // trimmed by validation
     expect(a.userId).toBe(1); // from the JWT, not from the client
+    expect(a.room).toBe('general'); // everyone starts in the default room
+    expect(a.name).toEqual(expect.any(String)); // sender's name, loaded at handshake
     expect(a.id).toEqual(expect.any(String));
   });
 
-  it('socket.broadcast.emit: typing reaches others but not the sender', async () => {
+  it('socket.to(room).emit: typing reaches others in the room but not the sender', async () => {
     const alice = await newClient(1);
     const bob = await newClient(2);
 

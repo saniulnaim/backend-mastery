@@ -9,6 +9,8 @@ export interface ChatMessage {
   id: string;
   text: string;
   userId: number;
+  name: string; // the sender's name, so clients can show "Alice" instead of an id
+  room: string; // the room it was sent to
   sentAt: string; // ISO date
 }
 
@@ -26,11 +28,26 @@ export interface Presence {
   online: number; // sockets connected after this change
 }
 
+// Someone switched into or out of the room you are in.
+export interface RoomPresence {
+  userId: number;
+  name: string;
+  room: string;
+}
+
+// One entry of the room list.
+export interface RoomInfo {
+  name: string;
+  online: number; // sockets in this room right now
+  members: { userId: number; name: string }[]; // each user once, even with two tabs open
+}
+
 // Events the CLIENT emits and the SERVER listens to (socket.on on the server).
 export interface ClientToServerEvents {
   'message:send': (payload: { text: string }) => void;
   typing: (payload: { isTyping: boolean }) => void;
   leave: () => void;
+  'room:join': (payload: { room: string }) => void;
 }
 
 // Events the SERVER emits and the CLIENT listens to.
@@ -42,4 +59,8 @@ export interface ServerToClientEvents {
   'chat:error': (payload: { event: string; message: string }) => void;
   'user:joined': (payload: Presence) => void;
   'user:left': (payload: Presence) => void;
+  'room:changed': (payload: { room: string }) => void; // only to the socket that switched
+  'room:user-joined': (payload: RoomPresence) => void; // to the others in the new room
+  'room:user-left': (payload: RoomPresence) => void; // to the others in the old room
+  'rooms:update': (rooms: RoomInfo[]) => void; // to everyone, whenever the counts change
 }

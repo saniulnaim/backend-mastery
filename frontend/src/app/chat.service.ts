@@ -1,4 +1,4 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { Socket, io } from 'socket.io-client';
 
 import { API_URL, AuthService } from './auth.service';
@@ -8,6 +8,8 @@ export interface ChatMessage {
   id: string;
   text: string;
   userId: number;
+  name?: string; // sender's name;
+  room?: string; // missing on our own notice lines
   sentAt: string;
   notice?: boolean; // true for "Alice joined" lines, which we create ourselves
 }
@@ -19,6 +21,20 @@ interface Presence {
   online: number;
 }
 
+// One entry of the room list the server sends.
+export interface RoomInfo {
+  name: string;
+  online: number;
+  members: { userId: number; name: string }[];
+}
+
+// Sent to the others in a room when someone switches into or out of it.
+interface RoomPresence {
+  userId: number;
+  name: string;
+  room: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class ChatService {
   private auth = inject(AuthService);
@@ -28,6 +44,11 @@ export class ChatService {
   connected = signal(false);
   online = signal(0);
   error = signal('');
+  room = signal('general'); // the room we are in right now
+  rooms = signal<RoomInfo[]>([]); // every room and how many people are in it
+
+  // Who is in our room. Recomputed whenever `rooms` or `room` changes.
+  members = computed(() => this.rooms().find((r) => r.name === this.room())?.members ?? []);
 
   connect(): void {
     if (this.socket) return;
@@ -40,9 +61,22 @@ export class ChatService {
     this.socket.on('connect', () => {
       this.connected.set(true);
       this.error.set('');
+      // The server puts every new connection in "general". After a reconnect
+      // (e.g. token refresh) go back to the room we were in.
+      if (this.room() !== 'general') this.joinRoom(this.room());
+    });
+
+    // The server confirms the switch. Old messages belong to the old room, so clear them.
+    this.socket.on('room:changed', ({ room }: { room: string }) => {
+      if (room !== this.room()) this.messages.set([]);
+      this.room.set(room);
+      this.error.set(''); // e.g. an old "bad room name" error
     });
 
     this.socket.on('disconnect', () => this.connected.set(false));
+
+    // The server sends the full room list whenever someone connects, leaves or switches.
+    this.socket.on('rooms:update', (rooms: RoomInfo[]) => this.rooms.set(rooms));
 
     // Every message, from anyone (us too), comes back through this event.
     this.socket.on('message:new', (message: ChatMessage) => {
@@ -52,9 +86,19 @@ export class ChatService {
     // Sent once after we connect: how many people are online right now.
     this.socket.on('welcome', (welcome: { online: number }) => this.online.set(welcome.online));
 
-    // Someone else logged in or out (or closed their tab).
-    this.socket.on('user:joined', (p: Presence) => this.notify(`${p.name} joined the chat`, p));
-    this.socket.on('user:left', (p: Presence) => this.notify(`${p.name} left the chat`, p));
+    // Someone else logged in or out (or closed their tab). Sent to everyone, any room.
+    this.socket.on('user:joined', (p: Presence) => {
+      this.online.set(p.online);
+      this.notify(`${p.name} logged in`);
+    });
+    this.socket.on('user:left', (p: Presence) => {
+      this.online.set(p.online);
+      this.notify(`${p.name} logged out`);
+    });
+
+    // Someone switched into or out of our room.
+    this.socket.on('room:user-joined', (p: RoomPresence) => this.notify(`${p.name} joined #${p.room}`));
+    this.socket.on('room:user-left', (p: RoomPresence) => this.notify(`${p.name} left #${p.room}`));
 
     // The server rejected something we sent, e.g. an empty message.
     this.socket.on('chat:error', (err: { message: string }) => this.error.set(err.message));
@@ -76,20 +120,26 @@ export class ChatService {
     this.socket?.emit('message:send', { text });
   }
 
+  // Ask the server to move us. The room only changes when 'room:changed' comes back.
+  joinRoom(room: string): void {
+    this.socket?.emit('room:join', { room });
+  }
+
   disconnect(): void {
     this.socket?.disconnect();
     this.socket = null;
     this.messages.set([]);
     this.connected.set(false);
+    this.room.set('general');
+    this.rooms.set([]);
   }
 
-  // Show a gray notice line in the chat and update the online count.
-  private notify(text: string, presence: Presence): void {
-    this.online.set(presence.online);
+  // Show a gray notice line in the chat.
+  private notify(text: string): void {
     const notice: ChatMessage = {
       id: crypto.randomUUID(),
       text,
-      userId: presence.userId,
+      userId: 0, // not from a user
       sentAt: new Date().toISOString(),
       notice: true,
     };

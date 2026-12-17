@@ -19,6 +19,28 @@ import { ChatMessage, ChatService } from './chat.service';
       <button (click)="logout()">Logout</button>
     </header>
 
+    <nav class="rooms">
+      Room: <b>#{{ chat.room() }}</b>
+      @for (room of chat.rooms(); track room.name) {
+        <button (click)="chat.joinRoom(room.name)" [disabled]="room.name === chat.room() || !chat.connected()">
+          #{{ room.name }} ({{ room.online }})
+        </button>
+      }
+    </nav>
+
+    <!-- Joining a room that doesn't exist yet creates it. -->
+    <form class="inline" (ngSubmit)="joinByName()">
+      <input name="newRoom" [(ngModel)]="newRoom" placeholder="Room name, e.g. game-night" autocomplete="off" />
+      <button type="submit" [disabled]="!chat.connected()">Join / create</button>
+    </form>
+
+    <p class="members">
+      In #{{ chat.room() }}:
+      @for (member of chat.members(); track member.userId; let last = $last) {
+        {{ member.userId === auth.user()?.id ? 'You' : member.name }}{{ last ? '' : ', ' }}
+      }
+    </p>
+
     <div class="messages">
       @for (message of chat.messages(); track message.id) {
         @if (message.notice) {
@@ -39,7 +61,7 @@ import { ChatMessage, ChatService } from './chat.service';
       <p class="error">{{ chat.error() }}</p>
     }
 
-    <form class="send" (ngSubmit)="send()">
+    <form class="inline" (ngSubmit)="send()">
       <input name="text" [(ngModel)]="text" placeholder="Type a message" autocomplete="off" />
       <button type="submit" [disabled]="!chat.connected()">Send</button>
     </form>
@@ -51,6 +73,7 @@ export class Chat implements OnInit, OnDestroy {
   private router = inject(Router);
 
   text = '';
+  newRoom = '';
 
   ngOnInit(): void {
     this.chat.connect();
@@ -60,15 +83,23 @@ export class Chat implements OnInit, OnDestroy {
     this.chat.disconnect();
   }
 
-  // The server only sends userId, so other people show as "User #5".
+  // Our own messages show as "You", everyone else by name.
   sender(message: ChatMessage): string {
-    return message.userId === this.auth.user()?.id ? 'You' : `User #${message.userId}`;
+    return message.userId === this.auth.user()?.id ? 'You' : (message.name ?? `User #${message.userId}`);
   }
 
   send(): void {
     if (!this.text.trim()) return;
     this.chat.send(this.text);
     this.text = '';
+  }
+
+  // The server checks the name (letters, numbers, dashes) and lowercases it.
+  // A bad name comes back as a chat:error, shown under the messages.
+  joinByName(): void {
+    if (!this.newRoom.trim()) return;
+    this.chat.joinRoom(this.newRoom);
+    this.newRoom = '';
   }
 
   logout(): void {
