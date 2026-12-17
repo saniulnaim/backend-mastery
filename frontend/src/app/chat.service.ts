@@ -20,6 +20,12 @@ interface Presence {
   online: number;
 }
 
+// One entry of the room list the server sends.
+export interface RoomInfo {
+  name: string;
+  online: number;
+}
+
 // Sent to the others in a room when someone switches into or out of it.
 interface RoomPresence {
   userId: number;
@@ -37,6 +43,7 @@ export class ChatService {
   online = signal(0);
   error = signal('');
   room = signal('general'); // the room we are in right now
+  rooms = signal<RoomInfo[]>([]); // every room and how many people are in it
 
   connect(): void {
     if (this.socket) return;
@@ -61,6 +68,9 @@ export class ChatService {
     });
 
     this.socket.on('disconnect', () => this.connected.set(false));
+
+    // The server sends the full room list whenever someone connects, leaves or switches.
+    this.socket.on('rooms:update', (rooms: RoomInfo[]) => this.rooms.set(rooms));
 
     // Every message, from anyone (us too), comes back through this event.
     this.socket.on('message:new', (message: ChatMessage) => {
@@ -115,6 +125,7 @@ export class ChatService {
     this.messages.set([]);
     this.connected.set(false);
     this.room.set('general');
+    this.rooms.set([]);
   }
 
   // Show a gray notice line in the chat.

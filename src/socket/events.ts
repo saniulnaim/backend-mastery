@@ -34,6 +34,12 @@ export interface RoomPresence {
   room: string;
 }
 
+// One entry of the room list.
+export interface RoomInfo {
+  name: string;
+  online: number; // sockets in this room right now
+}
+
 // Events the CLIENT emits and the SERVER listens to (socket.on on the server).
 export interface ClientToServerEvents {
   'message:send': (payload: { text: string }) => void;
@@ -54,4 +60,5 @@ export interface ServerToClientEvents {
   'room:changed': (payload: { room: string }) => void; // only to the socket that switched
   'room:user-joined': (payload: RoomPresence) => void; // to the others in the new room
   'room:user-left': (payload: RoomPresence) => void; // to the others in the old room
+  'rooms:update': (rooms: RoomInfo[]) => void; // to everyone, whenever the counts change
 }

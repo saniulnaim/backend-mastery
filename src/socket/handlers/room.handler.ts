@@ -1,16 +1,25 @@
 import { joinRoomSchema } from '../../validations/chat.validation.js';
-import type { AppSocket } from '../types.js';
+import type { RoomInfo } from '../events.js';
+import type { AppServer, AppSocket } from '../types.js';
 import { validate } from '../validate.js';
 
 export const DEFAULT_ROOM = 'general';
 
+// Always shown in the room list, even when nobody is in them.
+// Any other room is listed only while someone is in it.
+export const DEFAULT_ROOMS = [DEFAULT_ROOM, 'tech', 'random'];
+
 // Socket.IO rooms: a socket can join named groups, and
 //   io.to(room).emit(...)      -> everyone in that room
 //   socket.to(room).emit(...)  -> everyone in that room except this socket
-export function registerRoomHandlers(socket: AppSocket): void {
+export function registerRoomHandlers(io: AppServer, socket: AppSocket): void {
   // Everyone starts in the default room.
   socket.join(DEFAULT_ROOM);
   socket.data.room = DEFAULT_ROOM;
+  sendRoomList(io); // the new socket gets the list too
+
+  // This socket is already gone here, so the counts are correct.
+  socket.on('disconnect', () => sendRoomList(io));
 
   // Switch to another room. A room exists as soon as someone joins it,
   // so this is also how a new room is created.
@@ -39,5 +48,23 @@ export function registerRoomHandlers(socket: AppSocket): void {
 
     // Tell the client which room it is in now (the name may have been lowercased).
     socket.emit('room:changed', { room: newRoom });
+    sendRoomList(io);
   });
+}
+
+// Every room and how many sockets are in it, e.g. [{ name: 'general', online: 2 }, ...]
+export function roomList(io: AppServer): RoomInfo[] {
+  const counts = new Map<string, number>(DEFAULT_ROOMS.map((name) => [name, 0]));
+
+  for (const s of io.of('/').sockets.values()) {
+    counts.set(s.data.room, (counts.get(s.data.room) ?? 0) + 1);
+  }
+
+  return [...counts].map(([name, online]) => ({ name, online }));
+}
+
+// Send the current list to everyone. Called whenever someone connects,
+// disconnects or switches rooms.
+function sendRoomList(io: AppServer): void {
+  io.emit('rooms:update', roomList(io));
 }

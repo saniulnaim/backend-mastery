@@ -21,9 +21,9 @@ import { ChatMessage, ChatService } from './chat.service';
 
     <nav class="rooms">
       Room: <b>#{{ chat.room() }}</b>
-      @for (room of rooms; track room) {
-        <button (click)="chat.joinRoom(room)" [disabled]="room === chat.room() || !chat.connected()">
-          #{{ room }}
+      @for (room of chat.rooms(); track room.name) {
+        <button (click)="chat.joinRoom(room.name)" [disabled]="room.name === chat.room() || !chat.connected()">
+          #{{ room.name }} ({{ room.online }})
         </button>
       }
     </nav>
@@ -60,9 +60,6 @@ export class Chat implements OnInit, OnDestroy {
   private router = inject(Router);
 
   text = '';
-
-  // Fixed for now. Later the server will send the list of rooms.
-  rooms = ['general', 'tech', 'random'];
 
   ngOnInit(): void {
     this.chat.connect();
