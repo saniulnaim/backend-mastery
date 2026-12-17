@@ -23,7 +23,7 @@ export function createSocketServer(httpServer: HttpServer): AppServer {
 
   // This function runs only when a new client connects.
   io.on('connection', (socket) => {
-    registerRoomHandlers(socket); // first, so socket.data.room is set for the others
+    registerRoomHandlers(io, socket); // first, so socket.data.room is set for the others
     registerConnectionHandlers(io, socket);
     registerChatHandlers(io, socket);
   });

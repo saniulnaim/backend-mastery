@@ -7,7 +7,7 @@ import { io as connect, type Socket } from 'socket.io-client';
 import app from '../app';
 import { signToken } from '../lib/auth.js';
 import { createSocketServer } from '../socket/index.js';
-import type { ChatMessage, ClientToServerEvents, ServerToClientEvents } from '../socket/events.js';
+import type { ChatMessage, ClientToServerEvents, RoomInfo, ServerToClientEvents } from '../socket/events.js';
 import type { AppServer } from '../socket/types.js';
 
 type ClientSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
@@ -59,6 +59,20 @@ function arrives(client: ClientSocket, event: keyof ServerToClientEvents, ms = 1
     });
   });
 }
+
+// Waits for a rooms:update whose list passes `check`. Earlier updates are skipped.
+function roomsUntil(client: ClientSocket, check: (rooms: RoomInfo[]) => boolean): Promise<RoomInfo[]> {
+  return new Promise((resolve) => {
+    const listener = (rooms: RoomInfo[]) => {
+      if (!check(rooms)) return;
+      client.off('rooms:update', listener);
+      resolve(rooms);
+    };
+    client.on('rooms:update', listener);
+  });
+}
+
+const count = (rooms: RoomInfo[], name: string) => rooms.find((r) => r.name === name)?.online;
 
 async function joinRoom(client: ClientSocket, room: string): Promise<string> {
   const changed = next(client, 'room:changed');
@@ -124,6 +138,33 @@ describe('socket rooms', () => {
     await joinRoom(alice, 'general');
 
     expect(await toBob).toBe(false);
+  });
+
+  it('rooms:update lists the default rooms with live counts', async () => {
+    const alice = await newClient(1);
+
+    const afterBob = roomsUntil(alice, (rooms) => count(rooms, 'general') === 2);
+    const bob = await newClient(2);
+    const rooms = await afterBob;
+    expect(rooms.map((r) => r.name)).toEqual(['general', 'tech', 'random']);
+    expect(count(rooms, 'tech')).toBe(0); // listed even when empty
+
+    const afterSwitch = roomsUntil(alice, (r) => count(r, 'tech') === 1);
+    await joinRoom(bob, 'tech');
+    expect(count(await afterSwitch, 'general')).toBe(1);
+  });
+
+  it('lists a custom room only while someone is in it', async () => {
+    const alice = await newClient(1);
+    const bob = await newClient(2);
+
+    const created = roomsUntil(alice, (r) => count(r, 'game-night') === 1);
+    await joinRoom(bob, 'game-night');
+    await created;
+
+    const gone = roomsUntil(alice, (r) => count(r, 'game-night') === undefined);
+    bob.disconnect();
+    await gone;
   });
 
   it('rejects an invalid room name with chat:error', async () => {
