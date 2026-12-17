@@ -8,6 +8,7 @@ export interface ChatMessage {
   id: string;
   text: string;
   userId: number;
+  name?: string; // sender's name;
   room?: string; // missing on our own notice lines
   sentAt: string;
   notice?: boolean; // true for "Alice joined" lines, which we create ourselves

@@ -83,9 +83,9 @@ export class Chat implements OnInit, OnDestroy {
     this.chat.disconnect();
   }
 
-  // The server only sends userId, so other people show as "User #5".
+  // Our own messages show as "You", everyone else by name.
   sender(message: ChatMessage): string {
-    return message.userId === this.auth.user()?.id ? 'You' : `User #${message.userId}`;
+    return message.userId === this.auth.user()?.id ? 'You' : (message.name ?? `User #${message.userId}`);
   }
 
   send(): void {
