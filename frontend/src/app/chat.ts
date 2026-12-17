@@ -28,6 +28,12 @@ import { ChatMessage, ChatService } from './chat.service';
       }
     </nav>
 
+    <!-- Joining a room that doesn't exist yet creates it. -->
+    <form class="inline" (ngSubmit)="joinByName()">
+      <input name="newRoom" [(ngModel)]="newRoom" placeholder="Room name, e.g. game-night" autocomplete="off" />
+      <button type="submit" [disabled]="!chat.connected()">Join / create</button>
+    </form>
+
     <div class="messages">
       @for (message of chat.messages(); track message.id) {
         @if (message.notice) {
@@ -48,7 +54,7 @@ import { ChatMessage, ChatService } from './chat.service';
       <p class="error">{{ chat.error() }}</p>
     }
 
-    <form class="send" (ngSubmit)="send()">
+    <form class="inline" (ngSubmit)="send()">
       <input name="text" [(ngModel)]="text" placeholder="Type a message" autocomplete="off" />
       <button type="submit" [disabled]="!chat.connected()">Send</button>
     </form>
@@ -60,6 +66,7 @@ export class Chat implements OnInit, OnDestroy {
   private router = inject(Router);
 
   text = '';
+  newRoom = '';
 
   ngOnInit(): void {
     this.chat.connect();
@@ -78,6 +85,14 @@ export class Chat implements OnInit, OnDestroy {
     if (!this.text.trim()) return;
     this.chat.send(this.text);
     this.text = '';
+  }
+
+  // The server checks the name (letters, numbers, dashes) and lowercases it.
+  // A bad name comes back as a chat:error, shown under the messages.
+  joinByName(): void {
+    if (!this.newRoom.trim()) return;
+    this.chat.joinRoom(this.newRoom);
+    this.newRoom = '';
   }
 
   logout(): void {

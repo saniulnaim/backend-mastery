@@ -65,6 +65,7 @@ export class ChatService {
     this.socket.on('room:changed', ({ room }: { room: string }) => {
       if (room !== this.room()) this.messages.set([]);
       this.room.set(room);
+      this.error.set(''); // e.g. an old "bad room name" error
     });
 
     this.socket.on('disconnect', () => this.connected.set(false));
