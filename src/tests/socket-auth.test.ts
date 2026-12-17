@@ -98,7 +98,9 @@ describe('socket JWT authentication', () => {
   });
 
   it('disconnects the socket when its token expires', async () => {
-    const client = newClient({ auth: { token: tokenExpiringIn(1) } });
+    // 2s, not 1s: exp is rounded down to whole seconds, so "1s" can mean a few ms
+    // and the token would expire before the delayed welcome event arrives.
+    const client = newClient({ auth: { token: tokenExpiringIn(2) } });
     await once(client, 'welcome');
 
     const expired = once(client, 'auth:expired');

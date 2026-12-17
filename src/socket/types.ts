@@ -9,6 +9,7 @@ import type { ClientToServerEvents, ServerToClientEvents } from './events.js';
 export interface SocketData {
   user: AuthPayload;
   name: string; // the user's display name, loaded once at handshake
+  room: string; // the chat room this socket is in right now
   tokenExpiresAt: number; // ms timestamp from the JWT's exp claim
 }
 
