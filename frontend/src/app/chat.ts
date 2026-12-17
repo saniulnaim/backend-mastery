@@ -34,6 +34,13 @@ import { ChatMessage, ChatService } from './chat.service';
       <button type="submit" [disabled]="!chat.connected()">Join / create</button>
     </form>
 
+    <p class="members">
+      In #{{ chat.room() }}:
+      @for (member of chat.members(); track member.userId; let last = $last) {
+        {{ member.userId === auth.user()?.id ? 'You' : member.name }}{{ last ? '' : ', ' }}
+      }
+    </p>
+
     <div class="messages">
       @for (message of chat.messages(); track message.id) {
         @if (message.notice) {

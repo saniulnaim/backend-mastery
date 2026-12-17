@@ -38,6 +38,7 @@ export interface RoomPresence {
 export interface RoomInfo {
   name: string;
   online: number; // sockets in this room right now
+  members: { userId: number; name: string }[]; // each user once, even with two tabs open
 }
 
 // Events the CLIENT emits and the SERVER listens to (socket.on on the server).

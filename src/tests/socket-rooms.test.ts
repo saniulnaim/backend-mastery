@@ -154,6 +154,19 @@ describe('socket rooms', () => {
     expect(count(await afterSwitch, 'general')).toBe(1);
   });
 
+  it('lists who is in each room, each user once', async () => {
+    const alice = await newClient(1);
+    const bob = await newClient(2);
+    const bobSecondTab = await newClient(2);
+
+    const ready = roomsUntil(alice, (r) => count(r, 'tech') === 2);
+    await joinRoom(bob, 'tech');
+    await joinRoom(bobSecondTab, 'tech');
+    const tech = (await ready).find((r) => r.name === 'tech');
+
+    expect(tech?.members).toEqual([{ userId: 2, name: expect.any(String) }]);
+  });
+
   it('lists a custom room only while someone is in it', async () => {
     const alice = await newClient(1);
     const bob = await newClient(2);
