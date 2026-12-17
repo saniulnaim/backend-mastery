@@ -77,6 +77,7 @@ describe('socket events', () => {
     expect(a.text).toBe('hello'); // trimmed by validation
     expect(a.userId).toBe(1); // from the JWT, not from the client
     expect(a.room).toBe('general'); // everyone starts in the default room
+    expect(a.name).toEqual(expect.any(String)); // sender's name, loaded at handshake
     expect(a.id).toEqual(expect.any(String));
   });
 

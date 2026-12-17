@@ -24,6 +24,7 @@ export function registerChatHandlers(io: AppServer, socket: AppSocket): void {
       id: randomUUID(),
       text: data.text,
       userId: user.id,
+      name: socket.data.name,
       room: socket.data.room,
       sentAt: new Date().toISOString(),
     };
