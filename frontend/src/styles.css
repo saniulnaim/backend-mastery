@@ -6,6 +6,7 @@ header { display: flex; justify-content: space-between; align-items: center; }
 .messages { border: 1px solid #ccc; padding: 0 10px; margin: 10px 0; min-height: 200px; }
 .messages small { color: gray; margin-left: 6px; }
 .rooms { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 10px 0 6px; }
+.members { color: gray; font-size: 13px; margin: 6px 0 0; }
 .notice { color: gray; font-style: italic; text-align: center; font-size: 13px; }
 form.inline { flex-direction: row; max-width: none; }
 form.inline input { flex: 1; }

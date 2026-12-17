@@ -52,15 +52,26 @@ export function registerRoomHandlers(io: AppServer, socket: AppSocket): void {
   });
 }
 
-// Every room and how many sockets are in it, e.g. [{ name: 'general', online: 2 }, ...]
+// Every room, how many sockets are in it and who they are, e.g.
+// [{ name: 'general', online: 2, members: [{ userId: 5, name: 'Alice' }, ...] }, ...]
 export function roomList(io: AppServer): RoomInfo[] {
-  const counts = new Map<string, number>(DEFAULT_ROOMS.map((name) => [name, 0]));
+  const empty = (name: string): RoomInfo => ({ name, online: 0, members: [] });
+  const rooms = new Map<string, RoomInfo>(DEFAULT_ROOMS.map((name) => [name, empty(name)]));
 
   for (const s of io.of('/').sockets.values()) {
-    counts.set(s.data.room, (counts.get(s.data.room) ?? 0) + 1);
+    const room = rooms.get(s.data.room) ?? empty(s.data.room);
+    room.online++;
+
+    // Same user in two tabs = two sockets, but list their name once.
+    const { id } = s.data.user;
+    if (!room.members.some((m) => m.userId === id)) {
+      room.members.push({ userId: id, name: s.data.name });
+    }
+
+    rooms.set(room.name, room);
   }
 
-  return [...counts].map(([name, online]) => ({ name, online }));
+  return [...rooms.values()];
 }
 
 // Send the current list to everyone. Called whenever someone connects,

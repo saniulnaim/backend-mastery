@@ -1,4 +1,4 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { Socket, io } from 'socket.io-client';
 
 import { API_URL, AuthService } from './auth.service';
@@ -24,6 +24,7 @@ interface Presence {
 export interface RoomInfo {
   name: string;
   online: number;
+  members: { userId: number; name: string }[];
 }
 
 // Sent to the others in a room when someone switches into or out of it.
@@ -44,6 +45,9 @@ export class ChatService {
   error = signal('');
   room = signal('general'); // the room we are in right now
   rooms = signal<RoomInfo[]>([]); // every room and how many people are in it
+
+  // Who is in our room. Recomputed whenever `rooms` or `room` changes.
+  members = computed(() => this.rooms().find((r) => r.name === this.room())?.members ?? []);
 
   connect(): void {
     if (this.socket) return;
