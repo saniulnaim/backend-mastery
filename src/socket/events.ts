@@ -25,10 +25,11 @@ export interface Welcome {
 export interface Presence {
   userId: number;
   name: string;
-  online: number; // sockets connected after this change
+  online: number; // users connected after this change (two tabs count once)
 }
 
-// Someone switched into or out of the room you are in.
+// Someone came into or left the room you are in (switched rooms or disconnected).
+// Sent once per user: a second tab in the same room sends no notice.
 export interface RoomPresence {
   userId: number;
   name: string;
@@ -72,7 +73,7 @@ export interface ServerToClientEvents {
   'user:left': (payload: Presence) => void;
   'room:changed': (payload: { room: string }) => void; // only to the socket that switched
   'room:user-joined': (payload: RoomPresence) => void; // to the others in the new room
-  'room:user-left': (payload: RoomPresence) => void; // to the others in the old room
+  'room:user-left': (payload: RoomPresence) => void; // to the others in the old room, on switch or disconnect
   'rooms:update': (rooms: RoomInfo[]) => void; // to everyone, whenever the counts change
   'room:members': (payload: RoomMembers) => void; // only to the sockets in that room
 }

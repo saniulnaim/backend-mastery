@@ -161,6 +161,45 @@ describe('socket rooms', () => {
     expect(await echoedToAlice).toBe(false); // the one who switched gets room:changed instead
   });
 
+  it('tells the room when someone disconnects', async () => {
+    const alice = await newClient(1);
+    const bob = await newClient(2);
+    await joinRoom(alice, 'tech');
+    await joinRoom(bob, 'tech');
+
+    const toAlice = next(alice, 'room:user-left');
+    bob.disconnect();
+
+    expect(await toAlice).toMatchObject({ userId: 2, room: 'tech' });
+  });
+
+  it('a second tab joining or leaving a room sends no duplicate notice', async () => {
+    const alice = await newClient(1);
+    const bob = await newClient(2);
+    const bobSecondTab = await newClient(2);
+    await joinRoom(alice, 'tech');
+
+    // First tab of Bob enters tech: Alice is told once.
+    const firstJoin = next(alice, 'room:user-joined');
+    await joinRoom(bob, 'tech');
+    expect(await firstJoin).toMatchObject({ userId: 2, room: 'tech' });
+
+    // Second tab follows: Bob is already in tech, so no new notice.
+    const secondJoin = arrives(alice, 'room:user-joined');
+    await joinRoom(bobSecondTab, 'tech');
+    expect(await secondJoin).toBe(false);
+
+    // One tab goes away (switch or disconnect): Bob is still in tech, so no "left".
+    const earlyLeft = arrives(alice, 'room:user-left');
+    await joinRoom(bob, 'random');
+    expect(await earlyLeft).toBe(false);
+
+    // Last tab goes: now Bob left.
+    const lastLeft = next(alice, 'room:user-left');
+    bobSecondTab.disconnect();
+    expect(await lastLeft).toMatchObject({ userId: 2, room: 'tech' });
+  });
+
   it('sends no notices when joining the room you are already in', async () => {
     const alice = await newClient(1);
     const bob = await newClient(2);
