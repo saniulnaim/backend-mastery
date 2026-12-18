@@ -1,5 +1,6 @@
 import { joinRoomSchema } from '../../validations/chat.validation.js';
 import type { RoomInfo, RoomMember } from '../events.js';
+import { userSocketCount } from '../presence.js';
 import type { AppServer, AppSocket } from '../types.js';
 import { validate } from '../validate.js';
 
@@ -17,10 +18,17 @@ export function registerRoomHandlers(io: AppServer, socket: AppSocket): void {
   sendRoomList(io); // the new socket gets the list too
   sendMembers(io, socket.data.room);
 
+  const who = () => ({ userId: socket.data.user.id, name: socket.data.name });
+
   // This socket is already gone here, so the counts and members are correct.
   socket.on('disconnect', () => {
+    const room = socket.data.room;
+    // Tell the room, unless the same user still has another tab in it.
+    if (userSocketCount(io, socket.data.user.id, room) === 0) {
+      io.to(room).emit('room:user-left', { ...who(), room });
+    }
     sendRoomList(io);
-    sendMembers(io, socket.data.room);
+    sendMembers(io, room);
   });
 
   // Switch to another room. A room exists as soon as someone joins it,
@@ -31,7 +39,7 @@ export function registerRoomHandlers(io: AppServer, socket: AppSocket): void {
 
     const oldRoom = socket.data.room;
     const newRoom = data.room;
-    const who = { userId: socket.data.user.id, name: socket.data.name };
+    const userId = socket.data.user.id;
 
     // Already there: just confirm, no notices.
     if (newRoom === oldRoom) {
@@ -40,13 +48,19 @@ export function registerRoomHandlers(io: AppServer, socket: AppSocket): void {
     }
 
     // One room at a time: leave the old one first.
-    // socket.to(room) skips this socket, so only the others get the notice.
-    socket.to(oldRoom).emit('room:user-left', { ...who, room: oldRoom });
     socket.leave(oldRoom);
-
-    socket.join(newRoom);
     socket.data.room = newRoom;
-    socket.to(newRoom).emit('room:user-joined', { ...who, room: newRoom });
+    socket.join(newRoom);
+
+    // Notices are about users, not tabs: send them only when this was the user's
+    // last socket in the old room / is their first socket in the new room.
+    // socket.to(room) skips this socket, so only the others get the notice.
+    if (userSocketCount(io, userId, oldRoom) === 0) {
+      socket.to(oldRoom).emit('room:user-left', { ...who(), room: oldRoom });
+    }
+    if (userSocketCount(io, userId, newRoom) === 1) {
+      socket.to(newRoom).emit('room:user-joined', { ...who(), room: newRoom });
+    }
 
     // Tell the client which room it is in now (the name may have been lowercased).
     socket.emit('room:changed', { room: newRoom });
