@@ -1,0 +1,10 @@
+# Store text files with LF in the repo and check them out with LF on every OS,
+# so a Windows editor saving CRLF doesn't make whole files show as changed.
+* text=auto eol=lf
+
+# Binary files: never convert or diff as text.
+*.db binary
+*.ico binary
+*.png binary
+*.jpg binary
+*.pdf binary
