@@ -1,3 +1,4 @@
+import { onlineUsers, userSocketCount } from '../presence.js';
 import type { AppServer, AppSocket } from '../types.js';
 
 export function registerConnectionHandlers(io: AppServer, socket: AppSocket): void {
@@ -13,13 +14,16 @@ export function registerConnectionHandlers(io: AppServer, socket: AppSocket): vo
     socket.emit('welcome', {
       socketId: socket.id,
       user,
-      online: onlineCount(io),
+      online: onlineUsers(io),
       connectedAt: new Date(connectedAt).toISOString(),
     });
   }, 300);
 
-  // Notify everyone else that this user is now online.
-  socket.broadcast.emit('user:joined', { userId: user.id, name, online: onlineCount(io) });
+  // Notify everyone else that this user is now online, but only for their first
+  // socket: a second tab of someone already online is not news.
+  if (userSocketCount(io, user.id) === 1) {
+    socket.broadcast.emit('user:joined', { userId: user.id, name, online: onlineUsers(io) });
+  }
 
   // The JWT was only checked at handshake. Access tokens live 15 minutes but a
   // socket can stay open for hours, so close it when the token expires.
@@ -47,7 +51,10 @@ export function registerConnectionHandlers(io: AppServer, socket: AppSocket): vo
   socket.on('disconnect', (reason) => {
     clearTimeout(expiryTimer);
     // This socket is already gone, so io.emit reaches only the others.
-    io.emit('user:left', { userId: user.id, name, online: onlineCount(io) });
+    // Only when their last socket closed: closing one of two tabs is not "logged out".
+    if (userSocketCount(io, user.id) === 0) {
+      io.emit('user:left', { userId: user.id, name, online: onlineUsers(io) });
+    }
     const seconds = ((Date.now() - connectedAt) / 1000).toFixed(1);
     console.log(
       `[socket] disconnected ${socket.id} user=${user.id} after ${seconds}s (${reason}) (online: ${onlineCount(io)})`,
@@ -55,7 +62,8 @@ export function registerConnectionHandlers(io: AppServer, socket: AppSocket): vo
   });
 }
 
-// Sockets currently connected to the default namespace "/".
+// Sockets currently connected to the default namespace "/" (for logs).
+// Clients get onlineUsers instead, where two tabs count as one person.
 export function onlineCount(io: AppServer): number {
   return io.of('/').sockets.size;
 }

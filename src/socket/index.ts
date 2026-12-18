@@ -3,7 +3,7 @@ import { Server, type DefaultEventsMap } from 'socket.io';
 import type { ClientToServerEvents, ServerToClientEvents } from './events.js';
 import { registerChatHandlers } from './handlers/chat.handler.js';
 import { registerConnectionHandlers } from './handlers/connection.handler.js';
-import { registerRoomHandlers } from './handlers/room.handler.js';
+import { DEFAULT_ROOM, registerRoomHandlers } from './handlers/room.handler.js';
 import { socketAuth } from './middlewares/auth.js';
 import type { AppServer, SocketData } from './types.js';
 
@@ -23,8 +23,11 @@ export function createSocketServer(httpServer: HttpServer): AppServer {
 
   // This function runs only when a new client connects.
   io.on('connection', (socket) => {
-    registerRoomHandlers(io, socket); // first, so socket.data.room is set for the others
+    socket.data.room = DEFAULT_ROOM;
+    socket.join(DEFAULT_ROOM);
+
     registerConnectionHandlers(io, socket);
+    registerRoomHandlers(io, socket);
     registerChatHandlers(io, socket);
   });
 

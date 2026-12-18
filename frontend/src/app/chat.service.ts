@@ -1,4 +1,4 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import { Socket, io } from 'socket.io-client';
 
 import { API_URL, AuthService } from './auth.service';
@@ -21,11 +21,15 @@ interface Presence {
   online: number;
 }
 
-// One entry of the room list the server sends.
+// One entry of the room list the server sends to everyone (counts only).
 export interface RoomInfo {
   name: string;
   online: number;
-  members: { userId: number; name: string }[];
+}
+
+export interface RoomMember {
+  userId: number;
+  name: string;
 }
 
 // Sent to the others in a room when someone switches into or out of it.
@@ -47,8 +51,7 @@ export class ChatService {
   room = signal('general'); // the room we are in right now
   rooms = signal<RoomInfo[]>([]); // every room and how many people are in it
 
-  // Who is in our room. Recomputed whenever `rooms` or `room` changes.
-  members = computed(() => this.rooms().find((r) => r.name === this.room())?.members ?? []);
+  members = signal<RoomMember[]>([]); // who is in our room (the server only tells us about our own)
 
   connect(): void {
     if (this.socket) return;
@@ -75,8 +78,13 @@ export class ChatService {
 
     this.socket.on('disconnect', () => this.connected.set(false));
 
-    // The server sends the full room list whenever someone connects, leaves or switches.
+    // The server sends the room list (counts) whenever someone connects, leaves or switches.
     this.socket.on('rooms:update', (rooms: RoomInfo[]) => this.rooms.set(rooms));
+
+    // Who is in our room. Sent only to the people in that room.
+    this.socket.on('room:members', (p: { room: string; members: RoomMember[] }) => {
+      if (p.room === this.room()) this.members.set(p.members);
+    });
 
     // Every message, from anyone (us too), comes back through this event.
     this.socket.on('message:new', (message: ChatMessage) => {
@@ -132,6 +140,7 @@ export class ChatService {
     this.connected.set(false);
     this.room.set('general');
     this.rooms.set([]);
+    this.members.set([]);
   }
 
   // Show a gray notice line in the chat.
