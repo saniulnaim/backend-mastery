@@ -13,11 +13,9 @@ export const DEFAULT_ROOMS = [DEFAULT_ROOM, 'tech', 'random'];
 //   io.to(room).emit(...)      -> everyone in that room
 //   socket.to(room).emit(...)  -> everyone in that room except this socket
 export function registerRoomHandlers(io: AppServer, socket: AppSocket): void {
-  // Everyone starts in the default room.
-  socket.join(DEFAULT_ROOM);
-  socket.data.room = DEFAULT_ROOM;
+  // The socket is already in its starting room (joined in socket/index.ts on connect).
   sendRoomList(io); // the new socket gets the list too
-  sendMembers(io, DEFAULT_ROOM);
+  sendMembers(io, socket.data.room);
 
   // This socket is already gone here, so the counts and members are correct.
   socket.on('disconnect', () => {

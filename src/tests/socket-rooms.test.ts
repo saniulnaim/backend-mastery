@@ -101,6 +101,17 @@ async function joinRoom(client: ClientSocket, room: string): Promise<string> {
 }
 
 describe('socket rooms', () => {
+  it('a new socket is in "general" as soon as it connects', async () => {
+    const token = signToken({ id: 1, role: 'CUSTOMER' });
+    const alice: ClientSocket = connect(url, { transports: ['websocket'], forceNew: true, auth: { token } });
+    clients.push(alice);
+
+    // Sent from the connection handlers, so the room must already be set by then.
+    const first = await next(alice, 'room:members');
+    expect(first.room).toBe('general');
+    expect(ids(first)).toEqual([1]);
+  });
+
   it('room:join moves the socket and confirms the (lowercased) room name', async () => {
     const alice = await newClient(1);
 
