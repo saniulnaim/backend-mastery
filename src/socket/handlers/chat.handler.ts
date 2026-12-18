@@ -40,4 +40,3 @@ export function registerChatHandlers(io: AppServer, socket: AppSocket): void {
     socket.to(socket.data.room).emit('typing', { userId: user.id, isTyping: data.isTyping });
   });
 }
-

@@ -33,9 +33,9 @@ afterAll(async () => {
   await new Promise<void>((resolve) => io.close(() => resolve()));
 });
 
-function newClient(): ClientSocket {
+function newClient(userId = 1): ClientSocket {
   // Sockets require a JWT now (see socket-auth.test.ts for the rejections).
-  const token = signToken({ id: 1, role: 'CUSTOMER' });
+  const token = signToken({ id: userId, role: 'CUSTOMER' });
   const client = connect(url, { transports: ['websocket'], forceNew: true, auth: { token } });
   clients.push(client);
   return client;
@@ -43,6 +43,17 @@ function newClient(): ClientSocket {
 
 function once<T>(client: ClientSocket, event: string): Promise<T> {
   return new Promise((resolve) => client.once(event, resolve));
+}
+
+// Resolves true if `event` arrives within `ms`, false otherwise.
+function arrives(client: ClientSocket, event: string, ms = 200): Promise<boolean> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(false), ms);
+    client.once(event, () => {
+      clearTimeout(timer);
+      resolve(true);
+    });
+  });
 }
 
 // The server sees a disconnect a moment after the client does.
@@ -63,9 +74,9 @@ describe('socket connection lifecycle', () => {
   });
 
   it('counts online sockets and updates the count after a disconnect', async () => {
-    const a = newClient();
+    const a = newClient(1);
     await once(a, 'welcome');
-    const b = newClient();
+    const b = newClient(2);
     const welcomeB = await once<Welcome>(b, 'welcome');
 
     expect(welcomeB.online).toBe(2);
@@ -87,17 +98,41 @@ describe('socket connection lifecycle', () => {
   });
 
   it('tells the others when a user joins and when they leave', async () => {
-    const a = newClient();
+    const a = newClient(1);
     await once(a, 'welcome');
 
     const joined = once<{ userId: number; name: string; online: number }>(a, 'user:joined');
-    const b = newClient();
-    expect(await joined).toMatchObject({ userId: 1, online: 2 });
+    const b = newClient(2);
+    expect(await joined).toMatchObject({ userId: 2, online: 2 });
     expect(typeof (await joined).name).toBe('string');
 
     const left = once<{ userId: number; online: number }>(a, 'user:left');
     b.disconnect();
-    expect(await left).toMatchObject({ userId: 1, online: 1 });
+    expect(await left).toMatchObject({ userId: 2, online: 1 });
+  });
+
+  it('a second tab of the same user sends no joined/left notice and counts once', async () => {
+    const a = newClient(1);
+    await once(a, 'welcome');
+    const b = newClient(2);
+    await once(b, 'welcome');
+
+    // Second tab of user 2: no "joined", and still 2 users online.
+    const joinedAgain = arrives(a, 'user:joined');
+    const bSecondTab = newClient(2);
+    const welcome = await once<Welcome>(bSecondTab, 'welcome');
+    expect(await joinedAgain).toBe(false);
+    expect(welcome.online).toBe(2);
+
+    // Closing one of the two tabs: user 2 is still online, so no "left".
+    const leftEarly = arrives(a, 'user:left');
+    b.disconnect();
+    expect(await leftEarly).toBe(false);
+
+    // Closing the last tab: now they left.
+    const left = once<{ userId: number; online: number }>(a, 'user:left');
+    bSecondTab.disconnect();
+    expect(await left).toMatchObject({ userId: 2, online: 1 });
   });
 
   it('keeps serving plain HTTP on the same port', async () => {
