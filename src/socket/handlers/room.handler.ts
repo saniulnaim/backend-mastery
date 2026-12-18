@@ -1,5 +1,5 @@
 import { joinRoomSchema } from '../../validations/chat.validation.js';
-import type { RoomInfo } from '../events.js';
+import type { RoomInfo, RoomMember } from '../events.js';
 import type { AppServer, AppSocket } from '../types.js';
 import { validate } from '../validate.js';
 
@@ -17,9 +17,13 @@ export function registerRoomHandlers(io: AppServer, socket: AppSocket): void {
   socket.join(DEFAULT_ROOM);
   socket.data.room = DEFAULT_ROOM;
   sendRoomList(io); // the new socket gets the list too
+  sendMembers(io, DEFAULT_ROOM);
 
-  // This socket is already gone here, so the counts are correct.
-  socket.on('disconnect', () => sendRoomList(io));
+  // This socket is already gone here, so the counts and members are correct.
+  socket.on('disconnect', () => {
+    sendRoomList(io);
+    sendMembers(io, socket.data.room);
+  });
 
   // Switch to another room. A room exists as soon as someone joins it,
   // so this is also how a new room is created.
@@ -49,33 +53,44 @@ export function registerRoomHandlers(io: AppServer, socket: AppSocket): void {
     // Tell the client which room it is in now (the name may have been lowercased).
     socket.emit('room:changed', { room: newRoom });
     sendRoomList(io);
+    // Both rooms changed. This socket already left oldRoom, so it only gets newRoom's list.
+    sendMembers(io, oldRoom);
+    sendMembers(io, newRoom);
   });
 }
 
-// Every room, how many sockets are in it and who they are, e.g.
-// [{ name: 'general', online: 2, members: [{ userId: 5, name: 'Alice' }, ...] }, ...]
+// Every room and how many sockets are in it, e.g.
+// [{ name: 'general', online: 2 }, { name: 'tech', online: 0 }, ...]
 export function roomList(io: AppServer): RoomInfo[] {
-  const empty = (name: string): RoomInfo => ({ name, online: 0, members: [] });
-  const rooms = new Map<string, RoomInfo>(DEFAULT_ROOMS.map((name) => [name, empty(name)]));
+  const rooms = new Map<string, number>(DEFAULT_ROOMS.map((name) => [name, 0]));
 
   for (const s of io.of('/').sockets.values()) {
-    const room = rooms.get(s.data.room) ?? empty(s.data.room);
-    room.online++;
-
-    // Same user in two tabs = two sockets, but list their name once.
-    const { id } = s.data.user;
-    if (!room.members.some((m) => m.userId === id)) {
-      room.members.push({ userId: id, name: s.data.name });
-    }
-
-    rooms.set(room.name, room);
+    rooms.set(s.data.room, (rooms.get(s.data.room) ?? 0) + 1);
   }
 
-  return [...rooms.values()];
+  return [...rooms].map(([name, online]) => ({ name, online }));
 }
 
-// Send the current list to everyone. Called whenever someone connects,
-// disconnects or switches rooms.
+// Who is in one room, e.g. [{ userId: 5, name: 'Alice' }, ...]
+export function roomMembers(io: AppServer, room: string): RoomMember[] {
+  const members = new Map<number, RoomMember>();
+
+  for (const s of io.of('/').sockets.values()) {
+    // Same user in two tabs = two sockets, but list their name once.
+    if (s.data.room === room && !members.has(s.data.user.id)) {
+      members.set(s.data.user.id, { userId: s.data.user.id, name: s.data.name });
+    }
+  }
+
+  return [...members.values()];
+}
+
+// Counts to everyone. Called whenever someone connects, disconnects or switches rooms.
 function sendRoomList(io: AppServer): void {
   io.emit('rooms:update', roomList(io));
+}
+
+// Names only to the people in that room, so nobody sees who is in rooms they are not in.
+function sendMembers(io: AppServer, room: string): void {
+  io.to(room).emit('room:members', { room, members: roomMembers(io, room) });
 }

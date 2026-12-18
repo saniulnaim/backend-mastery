@@ -35,11 +35,22 @@ export interface RoomPresence {
   room: string;
 }
 
-// One entry of the room list.
+// One entry of the room list. Only counts: everyone gets this list,
+// so it must not say who is in rooms they are not in.
 export interface RoomInfo {
   name: string;
   online: number; // sockets in this room right now
-  members: { userId: number; name: string }[]; // each user once, even with two tabs open
+}
+
+export interface RoomMember {
+  userId: number;
+  name: string;
+}
+
+// Who is in one room. Sent only to the sockets in that room.
+export interface RoomMembers {
+  room: string;
+  members: RoomMember[]; // each user once, even with two tabs open
 }
 
 // Events the CLIENT emits and the SERVER listens to (socket.on on the server).
@@ -63,4 +74,5 @@ export interface ServerToClientEvents {
   'room:user-joined': (payload: RoomPresence) => void; // to the others in the new room
   'room:user-left': (payload: RoomPresence) => void; // to the others in the old room
   'rooms:update': (rooms: RoomInfo[]) => void; // to everyone, whenever the counts change
+  'room:members': (payload: RoomMembers) => void; // only to the sockets in that room
 }
