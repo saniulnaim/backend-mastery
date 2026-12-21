@@ -1,1 +1,8 @@
 * text=auto eol=lf
+
+# Binary files: never convert or diff as text.
+*.db binary
+*.ico binary
+*.png binary
+*.jpg binary
+*.pdf binary

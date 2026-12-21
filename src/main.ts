@@ -9,6 +9,7 @@ async function bootstrap() {
     instrument: ObserveInstrument,
   });
 
+  app.enableCors(); // the Angular frontend (another origin) calls /auth/* from the browser
   app.useGlobalFilters(new AllExceptionsFilter()); // সব HTTP route-এর জন্য global exception filter register
   setupDocs(app); // Scalar at /docs, Swagger UI at /swagger
   const port = process.env.PORT ?? 3001;
@@ -16,6 +17,7 @@ async function bootstrap() {
 
   const logger = new Logger('Bootstrap');
   logger.log(`Server running on http://localhost:${port}`);
+  logger.log(`Socket.IO listening on ws://localhost:${port}/socket.io/`);
   logger.log(`API docs: http://localhost:${port}/docs (Scalar), /swagger (Swagger UI)`);
 }
 await bootstrap();
