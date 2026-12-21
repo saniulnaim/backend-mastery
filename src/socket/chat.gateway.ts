@@ -8,6 +8,7 @@ import {
   WebSocketGateway,
   WebSocketServer,
 } from '@nestjs/websockets';
+import { SocketAuthService } from './socket-auth.service.js';
 import type { AppServer, AppSocket } from './types.js';
 
 // Express: createSocketServer(httpServer) + io.on('connection', ...) + socket.on(...)
@@ -34,8 +35,13 @@ export class ChatGateway
 
   private readonly logger = new Logger('Socket');
 
+  constructor(private readonly socketAuth: SocketAuthService) {}
+
   // Runs once, after Nest has created the Socket.IO server.
   afterInit(io: AppServer): void {
+    // Every connection must carry a valid JWT (see socket-auth.service.ts).
+    io.use((socket, next) => void this.socketAuth.authenticate(socket, next));
+
     io.engine.on(
       'connection_error',
       (err: { code: number; message: string }) => {
@@ -44,24 +50,39 @@ export class ChatGateway
     );
   }
 
-  // This function runs only when a new client connects.
+  // This function runs only when a new client connects
+  // (after the auth middleware, so every connected socket has a user).
   handleConnection(socket: AppSocket): void {
     socket.data.connectedAt = Date.now();
+    const { user } = socket.data;
 
     // every client has a unique socket.id, for example two tabs of the same browser will have different socket.id values.
     this.logger.log(
-      `connected    ${socket.id} (online: ${onlineCount(this.io)})`,
+      `connected    ${socket.id} user=${user.id} (online: ${onlineCount(this.io)})`,
     );
 
-    // Tell the client the connection is ready.
+    // Tell the client the connection is ready and who it is.
     // The short delay lets the client register its listeners first.
     setTimeout(() => {
       socket.emit('welcome', {
         socketId: socket.id,
+        user,
         online: onlineCount(this.io),
         connectedAt: new Date(socket.data.connectedAt).toISOString(),
       });
     }, 300);
+
+    // The JWT was only checked at handshake. Access tokens live 15 minutes but a
+    // socket can stay open for hours, so close it when the token expires.
+    // The client should then refresh its token and reconnect.
+    const expiryTimer = setTimeout(
+      () => {
+        socket.emit('auth:expired');
+        socket.disconnect(true);
+      },
+      Math.max(0, socket.data.tokenExpiresAt - Date.now()),
+    );
+    socket.once('disconnect', () => clearTimeout(expiryTimer));
 
     // Before the socket is closed, it is still present in all its rooms,
     // so we can identify which rooms it is leaving and give a message.
@@ -77,9 +98,10 @@ export class ChatGateway
 
   // After full disconnect, give a message. This socket is already gone from the server here.
   handleDisconnect(socket: AppSocket): void {
+    const { user } = socket.data;
     const seconds = ((Date.now() - socket.data.connectedAt) / 1000).toFixed(1);
     this.logger.log(
-      `disconnected ${socket.id} after ${seconds}s (online: ${onlineCount(this.io)})`,
+      `disconnected ${socket.id} user=${user.id} after ${seconds}s (online: ${onlineCount(this.io)})`,
     );
   }
 

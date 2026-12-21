@@ -21,7 +21,7 @@ afterAll(() => stopSocketApp(s.app));
 
 describe('socket connection lifecycle', () => {
   it('connects and receives a welcome event with its socket id', async () => {
-    const client = s.newClient();
+    const client = s.connectAs();
     const welcome = await once<Welcome>(client, 'welcome');
 
     expect(client.connected).toBe(true);
@@ -30,9 +30,9 @@ describe('socket connection lifecycle', () => {
   });
 
   it('counts online sockets and updates the count after a disconnect', async () => {
-    const a = s.newClient();
+    const a = s.connectAs(1);
     await once(a, 'welcome');
-    const b = s.newClient();
+    const b = s.connectAs(2);
     const welcomeB = await once<Welcome>(b, 'welcome');
 
     expect(welcomeB.online).toBe(2);
@@ -43,7 +43,7 @@ describe('socket connection lifecycle', () => {
   });
 
   it('lets the server close the connection when the client sends "leave"', async () => {
-    const client = s.newClient();
+    const client = s.connectAs();
     await once(client, 'welcome');
 
     const reason = once<string>(client, 'disconnect');

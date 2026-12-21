@@ -1,4 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
 import type { AddressInfo } from 'node:net';
 import {
   io as connect,
@@ -40,6 +41,10 @@ export async function startSocketApp() {
     url,
     io: (): AppServer => app.get(ChatGateway).io,
     newClient,
+    /** A client with a valid token for `userId` (sockets require a JWT). */
+    connectAs(userId = 1, role = 'CUSTOMER'): ClientSocket {
+      return newClient({ auth: { token: socketToken(userId, role) } });
+    },
     disconnectAll(): void {
       for (const client of clients.splice(0)) client.disconnect();
     },
@@ -47,6 +52,22 @@ export async function startSocketApp() {
 }
 
 export type SocketApp = Awaited<ReturnType<typeof startSocketApp>>;
+
+/**
+ * An access token shaped like the ones /auth/login returns, with a chosen
+ * lifetime in seconds and optionally a different secret.
+ */
+export function socketToken(
+  userId: number,
+  role = 'CUSTOMER',
+  expiresIn = 15 * 60,
+  secret = process.env['JWT_SECRET'] as string,
+): string {
+  return new JwtService().sign(
+    { role },
+    { secret, algorithm: 'HS256', subject: String(userId), expiresIn },
+  );
+}
 
 export async function stopSocketApp(app: INestApplication): Promise<void> {
   await app.close();

@@ -1,8 +1,13 @@
 import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { AuthModule } from '../auth/auth.module.js';
+import { User } from '../users/entities/user.entity.js';
 import { ChatGateway } from './chat.gateway.js';
+import { SocketAuthService } from './socket-auth.service.js';
 
 // Real-time chat over Socket.IO, on the same port as the REST API.
 @Module({
-  providers: [ChatGateway],
+  imports: [AuthModule, TypeOrmModule.forFeature([User])],
+  providers: [ChatGateway, SocketAuthService],
 })
 export class SocketModule {}
