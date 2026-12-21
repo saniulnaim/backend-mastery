@@ -16,6 +16,7 @@ async function bootstrap() {
 
   const logger = new Logger('Bootstrap');
   logger.log(`Server running on http://localhost:${port}`);
+  logger.log(`Socket.IO listening on ws://localhost:${port}/socket.io/`);
   logger.log(`API docs: http://localhost:${port}/docs (Scalar), /swagger (Swagger UI)`);
 }
 await bootstrap();

@@ -8,6 +8,7 @@ import { OrdersModule } from './orders/orders.module.js';
 import { CategoriesModule } from './categories/categories.module.js';
 import { ProductsModule } from './products/products.module.js';
 import { ReviewsModule } from './reviews/reviews.module.js';
+import { SocketModule } from './socket/socket.module.js';
 import { StatsModule } from './stats/stats.module.js';
 import { databaseConfig } from './database/database.config.js';
 import { AppController } from './app.controller.js';
@@ -36,6 +37,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     OrdersModule,
     StatsModule,
     TasksModule,
+    SocketModule,
   ],
   controllers: [AppController],
   providers: [AppService],
