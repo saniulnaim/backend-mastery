@@ -40,7 +40,8 @@ import { VerifiedGuard } from './verified.guard.js';
     AuthThrottlerGuard,
     { provide: GoogleVerifier, useClass: RealGoogleVerifier },
   ],
-  // other modules guard their routes with JwtAuthGuard + RolesGuard (+ VerifiedGuard)
-  exports: [JwtAuthGuard, RolesGuard, VerifiedGuard],
+  // other modules guard their routes with JwtAuthGuard + RolesGuard (+ VerifiedGuard);
+  // JwtModule lets the socket gateway verify tokens with the same secret
+  exports: [JwtAuthGuard, RolesGuard, VerifiedGuard, JwtModule],
 })
 export class AuthModule {}
