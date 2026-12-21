@@ -16,8 +16,7 @@ import {
   typingSchema,
 } from './dto/chat.dto.js';
 import type { ChatMessage } from './events.js';
-import { onlineUsers, userSocketCount } from './presence.js';
-import { DEFAULT_ROOM, sendMembers, sendRoomList } from './rooms.js';
+import { RoomsService } from './rooms.service.js';
 import { SocketAuthService } from './socket-auth.service.js';
 import type { AppServer, AppSocket } from './types.js';
 import { validate } from './validate.js';
@@ -50,10 +49,15 @@ export class ChatGateway
 
   private readonly logger = new Logger('Socket');
 
-  constructor(private readonly socketAuth: SocketAuthService) {}
+  constructor(
+    private readonly socketAuth: SocketAuthService,
+    private readonly rooms: RoomsService,
+  ) {}
 
   // Runs once, after Nest has created the Socket.IO server.
   afterInit(io: AppServer): void {
+    this.rooms.attach(io);
+
     // Every connection must carry a valid JWT (see socket-auth.service.ts).
     io.use((socket, next) => void this.socketAuth.authenticate(socket, next));
 
@@ -70,8 +74,7 @@ export class ChatGateway
   handleConnection(socket: AppSocket): void {
     socket.data.connectedAt = Date.now();
     // Start in the default room first, so everything below can rely on socket.data.room.
-    socket.data.room = DEFAULT_ROOM;
-    void socket.join(DEFAULT_ROOM);
+    this.rooms.enterDefaultRoom(socket);
     const { user, name } = socket.data;
 
     // every client has a unique socket.id, for example two tabs of the same browser will have different socket.id values.
@@ -85,18 +88,18 @@ export class ChatGateway
       socket.emit('welcome', {
         socketId: socket.id,
         user,
-        online: onlineUsers(this.io),
+        online: this.rooms.onlineUsers(),
         connectedAt: new Date(socket.data.connectedAt).toISOString(),
       });
     }, 300);
 
     // Notify everyone else that this user is now online, but only for their first
     // socket: a second tab of someone already online is not news.
-    if (userSocketCount(this.io, user.id) === 1) {
+    if (this.rooms.userSocketCount(user.id) === 1) {
       socket.broadcast.emit('user:joined', {
         userId: user.id,
         name,
-        online: onlineUsers(this.io),
+        online: this.rooms.onlineUsers(),
       });
     }
 
@@ -123,9 +126,8 @@ export class ChatGateway
       }
     });
 
-    // Everyone gets the new counts (the new socket too), its room gets the new member list.
-    sendRoomList(this.io);
-    sendMembers(this.io, socket.data.room);
+    // Room list to everyone, member list to the room.
+    this.rooms.afterConnect(socket);
   }
 
   // After full disconnect, give a message. This socket is already gone from the server here.
@@ -133,11 +135,11 @@ export class ChatGateway
     const { user, name } = socket.data;
     // This socket is already gone, so io.emit reaches only the others.
     // Only when their last socket closed: closing one of two tabs is not "logged out".
-    if (userSocketCount(this.io, user.id) === 0) {
+    if (this.rooms.userSocketCount(user.id) === 0) {
       this.io.emit('user:left', {
         userId: user.id,
         name,
-        online: onlineUsers(this.io),
+        online: this.rooms.onlineUsers(),
       });
     }
     const seconds = ((Date.now() - socket.data.connectedAt) / 1000).toFixed(1);
@@ -145,14 +147,8 @@ export class ChatGateway
       `disconnected ${socket.id} user=${user.id} after ${seconds}s (online: ${onlineCount(this.io)})`,
     );
 
-    // This socket is already gone here, so the counts and members are correct.
-    const { room } = socket.data;
-    // Tell the room, unless the same user still has another tab in it.
-    if (userSocketCount(this.io, user.id, room) === 0) {
-      this.io.to(room).emit('room:user-left', { userId: user.id, name, room });
-    }
-    sendRoomList(this.io);
-    sendMembers(this.io, room);
+    // room:user-left to the room, then the new room list and member list.
+    this.rooms.afterDisconnect(socket);
   }
 
   // Client asks the server to close its connection (e.g. "log out" button).
@@ -171,45 +167,15 @@ export class ChatGateway
     const data = validate(socket, 'room:join', joinRoomSchema, payload);
     if (!data) return;
 
-    const oldRoom = socket.data.room;
-    const newRoom = data.room;
-    const userId = socket.data.user.id;
-    const who = { userId, name: socket.data.name };
-
-    // Already there: just confirm, no notices.
-    if (newRoom === oldRoom) {
-      socket.emit('room:changed', { room: newRoom });
-      return;
-    }
-
-    // One room at a time: leave the old one first.
-    await socket.leave(oldRoom);
-    socket.data.room = newRoom;
-    await socket.join(newRoom);
-
-    // Notices are about users, not tabs: send them only when this was the user's
-    // last socket in the old room / is their first socket in the new room.
-    // socket.to(room) skips this socket, so only the others get the notice.
-    if (userSocketCount(this.io, userId, oldRoom) === 0) {
-      socket.to(oldRoom).emit('room:user-left', { ...who, room: oldRoom });
-    }
-    if (userSocketCount(this.io, userId, newRoom) === 1) {
-      socket.to(newRoom).emit('room:user-joined', { ...who, room: newRoom });
-    }
-
-    // Tell the client which room it is in now (the name may have been lowercased).
-    socket.emit('room:changed', { room: newRoom });
-    sendRoomList(this.io);
-    // Both rooms changed. This socket already left oldRoom, so it only gets newRoom's list.
-    sendMembers(this.io, oldRoom);
-    sendMembers(this.io, newRoom);
+    // Leaving, joining, notices and the new lists: see RoomsService.switchRoom.
+    await this.rooms.switchRoom(socket, data.room);
   }
 
   // Emitting, depending on who should receive it:
   //   socket.emit(...)            -> only this client
   //   socket.broadcast.emit(...)  -> everyone EXCEPT this client
   //   this.io.emit(...)           -> everyone, this client included
-  //   this.io.to(room).emit(...)  -> everyone in one room (see rooms.ts)
+  //   this.io.to(room).emit(...)  -> everyone in one room (see rooms.service.ts)
 
   // A client sends a chat message -> everyone in the sender's room (sender too) gets it.
   // The sender also receives it so it gets the server's id and timestamp.
@@ -250,7 +216,7 @@ export class ChatGateway
 }
 
 // Sockets currently connected to the default namespace "/" (for logs).
-// Clients get onlineUsers instead, where two tabs count as one person.
+// Clients get RoomsService.onlineUsers() instead, where two tabs count as one person.
 export function onlineCount(io: AppServer): number {
   return io.of('/').sockets.size;
 }
