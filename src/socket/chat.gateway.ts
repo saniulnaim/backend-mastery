@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import {
   ConnectedSocket,
+  MessageBody,
   type OnGatewayConnection,
   type OnGatewayDisconnect,
   type OnGatewayInit,
@@ -8,8 +9,12 @@ import {
   WebSocketGateway,
   WebSocketServer,
 } from '@nestjs/websockets';
+import { randomUUID } from 'node:crypto';
+import { sendMessageSchema, typingSchema } from './dto/chat.dto.js';
+import type { ChatMessage } from './events.js';
 import { SocketAuthService } from './socket-auth.service.js';
 import type { AppServer, AppSocket } from './types.js';
+import { validate } from './validate.js';
 
 // Express: createSocketServer(httpServer) + io.on('connection', ...) + socket.on(...)
 // Nest:    one gateway class. Nest creates the Socket.IO server on the same
@@ -109,6 +114,47 @@ export class ChatGateway
   @SubscribeMessage('leave')
   handleLeave(@ConnectedSocket() socket: AppSocket): void {
     socket.disconnect(true);
+  }
+
+  // Emitting, depending on who should receive it:
+  //   socket.emit(...)            -> only this client
+  //   socket.broadcast.emit(...)  -> everyone EXCEPT this client
+  //   this.io.emit(...)           -> everyone, this client included
+
+  // A client sends a chat message -> everyone (sender too) gets it.
+  // The sender also receives it so it gets the server's id and timestamp.
+  @SubscribeMessage('message:send')
+  handleMessage(
+    @ConnectedSocket() socket: AppSocket,
+    @MessageBody() payload: unknown,
+  ): void {
+    const data = validate(socket, 'message:send', sendMessageSchema, payload);
+    if (!data) return;
+
+    const message: ChatMessage = {
+      id: randomUUID(),
+      text: data.text,
+      userId: socket.data.user.id,
+      name: socket.data.name,
+      sentAt: new Date().toISOString(),
+    };
+
+    this.io.emit('message:new', message);
+  }
+
+  // "X is typing..." -> everyone else. The typer doesn't need to see it.
+  @SubscribeMessage('typing')
+  handleTyping(
+    @ConnectedSocket() socket: AppSocket,
+    @MessageBody() payload: unknown,
+  ): void {
+    const data = validate(socket, 'typing', typingSchema, payload);
+    if (!data) return;
+
+    socket.broadcast.emit('typing', {
+      userId: socket.data.user.id,
+      isTyping: data.isTyping,
+    });
   }
 }
 
