@@ -1,4 +1,4 @@
-import { Logger } from '@nestjs/common';
+import { Logger, UseGuards } from '@nestjs/common';
 import {
   ConnectedSocket,
   MessageBody,
@@ -21,6 +21,7 @@ import { DEFAULT_ROOM, sendMembers, sendRoomList } from './rooms.js';
 import { SocketAuthService } from './socket-auth.service.js';
 import type { AppServer, AppSocket } from './types.js';
 import { validate } from './validate.js';
+import { WsJwtGuard } from './ws-jwt.guard.js';
 
 // Express: createSocketServer(httpServer) + io.on('connection', ...) + socket.on(...)
 // Nest:    one gateway class. Nest creates the Socket.IO server on the same
@@ -38,6 +39,9 @@ import { validate } from './validate.js';
   pingInterval: 25_000, // server ping every 25s
   pingTimeout: 40_000, // if no pong in 40s, disconnect the client
 })
+// Every @SubscribeMessage handler below checks the JWT first (see ws-jwt.guard.ts).
+// Guards don't run for the handshake; the auth middleware in afterInit covers that.
+@UseGuards(WsJwtGuard)
 export class ChatGateway
   implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect
 {

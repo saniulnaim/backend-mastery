@@ -1,5 +1,6 @@
 import type { Socket as ClientSocket } from 'socket.io-client';
 import {
+  arrives,
   once,
   socketToken,
   startSocketApp,
@@ -79,4 +80,59 @@ describe('socket JWT authentication', () => {
     await expired;
     expect(await reason).toBe('io server disconnect');
   }, 5000);
+});
+
+// The middleware checks the token once, on connect. WsJwtGuard checks it again
+// before every @SubscribeMessage handler. To test the guard alone, these tests
+// connect with a good token and then swap the server's copy of the handshake
+// token, as if it had gone bad after connecting.
+describe('WsJwtGuard on message handlers', () => {
+  async function connectedClient(userId: number): Promise<ClientSocket> {
+    const client = s.connectAs(userId);
+    await once(client, 'welcome');
+    return client;
+  }
+
+  function setServerToken(client: ClientSocket, token: string): void {
+    const serverSocket = s
+      .io()
+      .of('/')
+      .sockets.get(client.id as string);
+    if (!serverSocket) throw new Error('server socket not found');
+    serverSocket.handshake.auth['token'] = token;
+  }
+
+  it('lets messages through while the token is valid', async () => {
+    const alice = await connectedClient(1);
+
+    const message = once<{ text: string }>(alice, 'message:new');
+    alice.emit('message:send', { text: 'hi' });
+
+    expect((await message).text).toBe('hi');
+  });
+
+  it('blocks a message with a bad token and disconnects the socket', async () => {
+    const alice = await connectedClient(1);
+    const bob = await connectedClient(2);
+    setServerToken(alice, socketToken(1, 'CUSTOMER', 60, 'not-the-secret'));
+
+    const bobGotMessage = arrives(bob, 'message:new', 200);
+    const reason = once<string>(alice, 'disconnect');
+    alice.emit('message:send', { text: 'should not arrive' });
+
+    expect(await reason).toBe('io server disconnect');
+    expect(await bobGotMessage).toBe(false); // the handler never ran
+  });
+
+  it('sends auth:expired when the token expired, on any handler', async () => {
+    const alice = await connectedClient(1);
+    setServerToken(alice, socketToken(1, 'CUSTOMER', -10));
+
+    const expired = once(alice, 'auth:expired');
+    const reason = once<string>(alice, 'disconnect');
+    alice.emit('room:join', { room: 'tech' });
+
+    await expired;
+    expect(await reason).toBe('io server disconnect');
+  });
 });
