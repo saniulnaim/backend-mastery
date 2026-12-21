@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { Observable, tap } from 'rxjs';
 
-export const API_URL = 'http://localhost:3000';
+export const API_URL = 'http://localhost:3001';
 
 export interface User {
   id: number;
