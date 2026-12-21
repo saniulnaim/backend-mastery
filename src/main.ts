@@ -9,6 +9,7 @@ async function bootstrap() {
     instrument: ObserveInstrument,
   });
 
+  app.enableCors(); // the Angular frontend (another origin) calls /auth/* from the browser
   app.useGlobalFilters(new AllExceptionsFilter()); // সব HTTP route-এর জন্য global exception filter register
   setupDocs(app); // Scalar at /docs, Swagger UI at /swagger
   const port = process.env.PORT ?? 3001;
