@@ -12,6 +12,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import { sendMessageSchema, typingSchema } from './dto/chat.dto.js';
 import type { ChatMessage } from './events.js';
+import { onlineUsers, userSocketCount } from './presence.js';
 import { SocketAuthService } from './socket-auth.service.js';
 import type { AppServer, AppSocket } from './types.js';
 import { validate } from './validate.js';
@@ -59,7 +60,7 @@ export class ChatGateway
   // (after the auth middleware, so every connected socket has a user).
   handleConnection(socket: AppSocket): void {
     socket.data.connectedAt = Date.now();
-    const { user } = socket.data;
+    const { user, name } = socket.data;
 
     // every client has a unique socket.id, for example two tabs of the same browser will have different socket.id values.
     this.logger.log(
@@ -72,10 +73,20 @@ export class ChatGateway
       socket.emit('welcome', {
         socketId: socket.id,
         user,
-        online: onlineCount(this.io),
+        online: onlineUsers(this.io),
         connectedAt: new Date(socket.data.connectedAt).toISOString(),
       });
     }, 300);
+
+    // Notify everyone else that this user is now online, but only for their first
+    // socket: a second tab of someone already online is not news.
+    if (userSocketCount(this.io, user.id) === 1) {
+      socket.broadcast.emit('user:joined', {
+        userId: user.id,
+        name,
+        online: onlineUsers(this.io),
+      });
+    }
 
     // The JWT was only checked at handshake. Access tokens live 15 minutes but a
     // socket can stay open for hours, so close it when the token expires.
@@ -103,7 +114,16 @@ export class ChatGateway
 
   // After full disconnect, give a message. This socket is already gone from the server here.
   handleDisconnect(socket: AppSocket): void {
-    const { user } = socket.data;
+    const { user, name } = socket.data;
+    // This socket is already gone, so io.emit reaches only the others.
+    // Only when their last socket closed: closing one of two tabs is not "logged out".
+    if (userSocketCount(this.io, user.id) === 0) {
+      this.io.emit('user:left', {
+        userId: user.id,
+        name,
+        online: onlineUsers(this.io),
+      });
+    }
     const seconds = ((Date.now() - socket.data.connectedAt) / 1000).toFixed(1);
     this.logger.log(
       `disconnected ${socket.id} user=${user.id} after ${seconds}s (online: ${onlineCount(this.io)})`,
@@ -158,7 +178,8 @@ export class ChatGateway
   }
 }
 
-// Sockets currently connected to the default namespace "/".
+// Sockets currently connected to the default namespace "/" (for logs).
+// Clients get onlineUsers instead, where two tabs count as one person.
 export function onlineCount(io: AppServer): number {
   return io.of('/').sockets.size;
 }
