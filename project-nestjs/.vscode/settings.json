@@ -1,0 +1,18 @@
+{
+  "appService.deploySubpath": ".",
+  "appService.zipIgnorePattern": [
+    "node_modules{,/**}",
+    "dist{,/**}",
+    ".git{,/**}",
+    ".vscode{,/**}",
+    "postman{,/**}",
+    "test{,/**}",
+    "coverage{,/**}",
+    ".env",
+    ".env.*",
+    "*.db",
+    "*.db-journal",
+    "*.tsbuildinfo"
+  ],
+  "appService.defaultWebAppToDeploy": "/subscriptions/afaad1ff-b995-4864-84ba-2487cf7b4b31/resourceGroups/backend-mastary/providers/Microsoft.Web/sites/project-nestjs"
+}
