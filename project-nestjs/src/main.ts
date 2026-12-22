@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule, ObserveInstrument } from './app.module.js';
+import { corsOptions } from './common/cors.js';
 import { setupDocs } from './common/docs/setup-docs.js';
 import { AllExceptionsFilter } from './common/filters/http-exception.filter.js';
 
@@ -9,7 +10,7 @@ async function bootstrap() {
     instrument: ObserveInstrument,
   });
 
-  app.enableCors(); // the Angular frontend (another origin) calls /auth/* from the browser
+  app.enableCors(corsOptions); // only origins in CORS_ORIGIN (the Angular frontend) may call the API from a browser
   app.useGlobalFilters(new AllExceptionsFilter()); // সব HTTP route-এর জন্য global exception filter register
   setupDocs(app); // Scalar at /docs, Swagger UI at /swagger
   const port = process.env.PORT ?? 3001;
