@@ -42,5 +42,5 @@
     "skipLibCheck": true,
   },
   // The Angular app has its own tsconfig.
-  "exclude": ["node_modules", "dist", "frontend"]
+  "exclude": ["node_modules", "dist"]
 }
