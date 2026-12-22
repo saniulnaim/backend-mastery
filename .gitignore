@@ -1,0 +1,13 @@
+# Only the projects live in this repo. Everything else at the top level
+# (PDFs, .docx notes, specs, scratch files) stays local.
+/*
+!/.gitignore
+!/README.md
+!/project-express/
+!/project-nestjs/
+!/frontend/
+
+# Each project has its own .gitignore; these cover the frontend and anything missed.
+node_modules/
+dist/
+.angular/
