@@ -23,8 +23,12 @@ export function registerRoomHandlers(io: AppServer, socket: AppSocket): void {
   // This socket is already gone here, so the counts and members are correct.
   socket.on('disconnect', () => {
     const room = socket.data.room;
-    // Tell the room, unless the same user still has another tab in it.
-    if (userSocketCount(io, socket.data.user.id, room) === 0) {
+    const userId = socket.data.user.id;
+    // Tell the room only if the user left it but is still online in another tab.
+    // - another tab still in this room: they have not left it, no notice.
+    // - no tabs at all: the connection handler sends user:left ("logged out"),
+    //   which already covers this room, so a "left #room" would repeat it.
+    if (userSocketCount(io, userId, room) === 0 && userSocketCount(io, userId) > 0) {
       io.to(room).emit('room:user-left', { ...who(), room });
     }
     sendRoomList(io);
@@ -71,16 +75,19 @@ export function registerRoomHandlers(io: AppServer, socket: AppSocket): void {
   });
 }
 
-// Every room and how many sockets are in it, e.g.
+// Every room and how many people are in it, e.g.
 // [{ name: 'general', online: 2 }, { name: 'tech', online: 0 }, ...]
+// People, not sockets: one user with two tabs in a room counts once.
 export function roomList(io: AppServer): RoomInfo[] {
-  const rooms = new Map<string, number>(DEFAULT_ROOMS.map((name) => [name, 0]));
+  const rooms = new Map<string, Set<number>>(DEFAULT_ROOMS.map((name) => [name, new Set()]));
 
   for (const s of io.of('/').sockets.values()) {
-    rooms.set(s.data.room, (rooms.get(s.data.room) ?? 0) + 1);
+    const users = rooms.get(s.data.room) ?? new Set<number>();
+    users.add(s.data.user.id);
+    rooms.set(s.data.room, users);
   }
 
-  return [...rooms].map(([name, online]) => ({ name, online }));
+  return [...rooms].map(([name, users]) => ({ name, online: users.size }));
 }
 
 // Who is in one room, e.g. [{ userId: 5, name: 'Alice' }, ...]
