@@ -4,6 +4,7 @@ import helmet from 'helmet'; // set security headers to protect the app from wel
 import cors from 'cors'; // communication between different origins (fe and be)
 import { apiReference } from '@scalar/express-api-reference'; // API docs UI
 
+import { corsOptions } from './lib/cors.js';
 import { openapiDocument } from './lib/openapi.js';
 
 import routes from './routes/index.js';
@@ -23,7 +24,7 @@ app.get('/openapi.json', (_req, res) => {
 app.use('/docs', apiReference({ url: '/openapi.json' }));
 
 app.use(helmet());
-app.use(cors());
+app.use(cors(corsOptions)); // only origins in CORS_ORIGIN (the Angular frontend) may call the API from a browser
 app.use(express.json()); // JSON request body parse করে, যদি থাকে
 
 app.get('/health', (_req, res) => {
