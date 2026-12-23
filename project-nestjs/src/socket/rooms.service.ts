@@ -49,18 +49,21 @@ export class RoomsService {
     return ids.size;
   }
 
-  // Every room and how many sockets are in it, e.g.
+  // Every room and how many people are in it, e.g.
   // [{ name: 'general', online: 2 }, { name: 'tech', online: 0 }, ...]
+  // People, not sockets: one user with two tabs in a room counts once.
   roomList(): RoomInfo[] {
-    const rooms = new Map<string, number>(
-      DEFAULT_ROOMS.map((name) => [name, 0]),
+    const rooms = new Map<string, Set<number>>(
+      DEFAULT_ROOMS.map((name) => [name, new Set()]),
     );
 
     for (const s of this.sockets()) {
-      rooms.set(s.data.room, (rooms.get(s.data.room) ?? 0) + 1);
+      const users = rooms.get(s.data.room) ?? new Set<number>();
+      users.add(s.data.user.id);
+      rooms.set(s.data.room, users);
     }
 
-    return [...rooms].map(([name, online]) => ({ name, online }));
+    return [...rooms].map(([name, users]) => ({ name, online: users.size }));
   }
 
   // Who is in one room, e.g. [{ userId: 5, name: 'Alice' }, ...]
@@ -98,8 +101,14 @@ export class RoomsService {
   // On disconnect. This socket is already gone here, so counts and members are correct.
   afterDisconnect(socket: AppSocket): void {
     const { user, name, room } = socket.data;
-    // Tell the room, unless the same user still has another tab in it.
-    if (this.userSocketCount(user.id, room) === 0) {
+    // Tell the room only if the user left it but is still online in another tab.
+    // - another tab still in this room: they have not left it, no notice.
+    // - no tabs at all: the gateway sends user:left ("logged out"), which
+    //   already covers this room, so a "left #room" would repeat it.
+    if (
+      this.userSocketCount(user.id, room) === 0 &&
+      this.userSocketCount(user.id) > 0
+    ) {
       this.io.to(room).emit('room:user-left', { userId: user.id, name, room });
     }
     this.sendRoomList();

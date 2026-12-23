@@ -41,15 +41,18 @@ describe('RoomsService', () => {
     expect(DEFAULT_ROOMS).toEqual(['general', 'tech', 'random']);
   });
 
-  it('counts sockets in the room list but users in onlineUsers', () => {
-    // Bob has two tabs open in general.
+  it('counts users, not tabs, in the room list and in onlineUsers', () => {
+    // Bob has two tabs open in general and a third in tech.
     const { service } = setup(
       [1, 'Alice', 'general'],
       [2, 'Bob', 'general'],
       [2, 'Bob', 'general'],
+      [2, 'Bob', 'tech'],
     );
 
-    expect(service.roomList()[0]).toEqual({ name: 'general', online: 3 });
+    const [general, tech] = service.roomList();
+    expect(general).toEqual({ name: 'general', online: 2 });
+    expect(tech).toEqual({ name: 'tech', online: 1 });
     expect(service.onlineUsers()).toBe(2);
   });
 
