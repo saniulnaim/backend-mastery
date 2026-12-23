@@ -71,3 +71,4 @@ test.db-journal
 .agents/
 .claude/
 .windsurf/
+skills-lock.json
