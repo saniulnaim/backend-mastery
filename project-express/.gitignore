@@ -62,3 +62,12 @@ desktop.ini
 # SQLite test database
 test.db
 test.db-journal
+
+# SQLite databases hold real users and refresh tokens: never commit them.
+*.db
+*.db-journal
+
+# Local AI-assistant config and skills, not part of the project.
+.agents/
+.claude/
+.windsurf/
