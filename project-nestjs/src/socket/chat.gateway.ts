@@ -10,6 +10,7 @@ import {
   WebSocketServer,
 } from '@nestjs/websockets';
 import { randomUUID } from 'node:crypto';
+import { corsOptions, isAllowedOrigin } from '../common/cors.js';
 import {
   joinRoomSchema,
   sendMessageSchema,
@@ -32,8 +33,14 @@ import { WsJwtGuard } from './ws-jwt.guard.js';
 //   handleDisconnect(socket)       = socket.on('disconnect', ...)
 //   @SubscribeMessage('event')     = socket.on('event', ...)
 @WebSocketGateway({
-  cors: {
-    origin: '*',
+  // Same allowed origins as the REST API (CORS_ORIGIN, see common/cors.ts).
+  cors: corsOptions,
+  // CORS headers only stop a browser from READING a response, and a WebSocket
+  // upgrade skips CORS altogether. allowRequest refuses the handshake itself,
+  // for both polling and websocket, when the browser's Origin is not allowed.
+  allowRequest: (req, callback) => {
+    const allowed = isAllowedOrigin(req.headers.origin);
+    callback(allowed ? null : 'Origin not allowed', allowed);
   },
   pingInterval: 25_000, // server ping every 25s
   pingTimeout: 40_000, // if no pong in 40s, disconnect the client

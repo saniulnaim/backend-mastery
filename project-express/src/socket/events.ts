@@ -28,7 +28,8 @@ export interface Presence {
   online: number; // users connected after this change (two tabs count once)
 }
 
-// Someone came into or left the room you are in (switched rooms or disconnected).
+// Someone came into or left the room you are in (switched rooms, or closed a tab
+// while still online in another one; a full logout sends only user:left).
 // Sent once per user: a second tab in the same room sends no notice.
 export interface RoomPresence {
   userId: number;
@@ -40,7 +41,7 @@ export interface RoomPresence {
 // so it must not say who is in rooms they are not in.
 export interface RoomInfo {
   name: string;
-  online: number; // sockets in this room right now
+  online: number; // people in this room right now (two tabs count once)
 }
 
 export interface RoomMember {

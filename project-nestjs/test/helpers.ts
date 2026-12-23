@@ -5,6 +5,7 @@ import bcrypt from 'bcryptjs';
 import request from 'supertest';
 import type { Repository } from 'typeorm';
 import { AppModule } from './../src/app.module.js';
+import { corsOptions } from './../src/common/cors.js';
 import { AllExceptionsFilter } from './../src/common/filters/http-exception.filter.js';
 import { Role, User } from './../src/users/entities/user.entity.js';
 
@@ -15,6 +16,8 @@ export async function createTestApp(): Promise<INestApplication> {
   }).compile();
 
   const app = moduleRef.createNestApplication();
+  // same setup as main.ts
+  app.enableCors(corsOptions);
   app.useGlobalFilters(new AllExceptionsFilter());
   await app.init();
   return app;
