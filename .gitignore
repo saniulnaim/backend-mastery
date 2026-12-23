@@ -1,13 +1,31 @@
-# Only the projects live in this repo. Everything else at the top level
-# (PDFs, .docx notes, specs, scratch files) stays local.
+# Only the projects and repo config live in this repo. Everything else at the
+# top level (PDFs, .docx notes, specs, backups, scratch files) stays local.
 /*
 !/.gitignore
+!/.editorconfig
+!/.nvmrc
 !/README.md
+!/.github/
+!/docker/
+!/docker-compose.yml
+
+# Weeks 1 to 3
 !/project-express/
 !/project-nestjs/
 !/frontend/
 
-# Each project has its own .gitignore; these cover the frontend and anything missed.
+# Week 4 onward: one folder per project, per framework
+!/express/
+!/nestjs/
+
+# Each project has its own .gitignore; these cover anything missed.
 node_modules/
 dist/
+coverage/
 .angular/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+*.db
+*.db-journal
