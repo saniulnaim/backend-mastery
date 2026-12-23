@@ -60,6 +60,15 @@ Databases are not committed (they hold users and tokens). On first run:
 
 ### Week 4
 
+The week 4 services use Postgres 17 from `docker-compose.yml`:
+
+```bash
+docker compose up -d     # Postgres on localhost:5433 (user and password: postgres)
+docker compose down      # stop; add -v to delete the data
+```
+
+The host port is 5433, not 5432, so it doesn't clash with a Postgres already installed on the machine. Each service has its own database, created by `docker/postgres-init.sql` the first time the container starts.
+
 See [`express/saas-platform`](express/saas-platform/) and [`nestjs/saas-platform`](nestjs/saas-platform/) for services, ports and databases.
 
 ## Ports
@@ -71,6 +80,7 @@ See [`express/saas-platform`](express/saas-platform/) and [`nestjs/saas-platform
 | Week 4 auth-service | `3011` | `3021` |
 | Week 4 products-service | `3012` | `3022` |
 | Frontend | `4200` | `4200` |
+| Postgres (docker compose) | `5433` | `5433` |
 
 ## Conventions
 

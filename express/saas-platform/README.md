@@ -17,7 +17,7 @@ express/saas-platform/
 | auth-service | `3011` | `express_saas_auth` |
 | products-service | `3012` | `express_saas_products` |
 
-Databases run in Postgres from the root `docker-compose.yml`. Each service owns its database, and no service reads another's tables.
+Databases run in Postgres from the root `docker-compose.yml` (`docker compose up -d`), at `postgresql://postgres:postgres@localhost:5433/<database>`. Each service owns its database, and no service reads another's tables.
 
 ## Core features
 
