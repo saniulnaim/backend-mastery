@@ -24,3 +24,8 @@ npm run start:nest   # talks to project-nestjs (3001)
 ```
 
 Copy `.env.example` to `.env` in a backend before its first run.
+
+Databases are not committed (they hold users and tokens). On first run:
+
+- project-express: `npm run db:migrate` creates `dev.db` (and `npm run db:seed` fills it).
+- project-nestjs: migrations run on startup, so there is nothing to do.
