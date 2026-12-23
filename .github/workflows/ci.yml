@@ -1,0 +1,39 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    name: ${{ matrix.project }}
+    runs-on: ubuntu-latest
+    env:
+      # No .env in CI. Prisma's config needs DATABASE_URL even for `prisma generate`
+      # (run by npm ci). The test configs set their own database on top of this.
+      DATABASE_URL: file:./ci.db
+      JWT_SECRET: ci-only-secret
+    strategy:
+      fail-fast: false
+      matrix:
+        project:
+          - project-express
+          - project-nestjs
+          - frontend
+          # Add each week 4 service here when it is scaffolded.
+    defaults:
+      run:
+        working-directory: ${{ matrix.project }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: ${{ matrix.project }}/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run test --if-present
+      - run: npm run test:e2e --if-present
+      - run: npm run build
