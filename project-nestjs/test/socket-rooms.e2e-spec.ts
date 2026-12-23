@@ -129,16 +129,35 @@ describe('socket rooms', () => {
     expect(await echoedToAlice).toBe(false); // the one who switched gets room:changed instead
   });
 
-  it('tells the room when someone disconnects', async () => {
+  it('sends only "logged out" when someone closes their last tab', async () => {
     const alice = await newClient(1);
     const bob = await newClient(2);
     await joinRoom(alice, 'tech');
     await joinRoom(bob, 'tech');
 
-    const toAlice = once(alice, 'room:user-left');
+    // Bob is gone entirely: user:left already says so, a room notice would repeat it.
+    const loggedOut = once(alice, 'user:left');
+    const leftRoom = arrives(alice, 'room:user-left');
     bob.disconnect();
 
-    expect(await toAlice).toMatchObject({ userId: 2, room: 'tech' });
+    expect(await loggedOut).toMatchObject({ userId: 2 });
+    expect(await leftRoom).toBe(false);
+  });
+
+  it('tells the room "left" when a tab closes but the user is still online elsewhere', async () => {
+    const alice = await newClient(1);
+    const bob = await newClient(2);
+    await newClient(2); // Bob's second tab, stays in "general"
+    await joinRoom(alice, 'tech');
+    await joinRoom(bob, 'tech');
+
+    // Bob left tech but is still online, so this is a room notice, not "logged out".
+    const leftRoom = once(alice, 'room:user-left');
+    const loggedOut = arrives(alice, 'user:left');
+    bob.disconnect();
+
+    expect(await leftRoom).toMatchObject({ userId: 2, room: 'tech' });
+    expect(await loggedOut).toBe(false);
   });
 
   it('a second tab joining or leaving a room sends no duplicate notice', async () => {
@@ -193,6 +212,23 @@ describe('socket rooms', () => {
     const afterSwitch = roomsUntil(alice, (r) => count(r, 'tech') === 1);
     await joinRoom(bob, 'tech');
     expect(count(await afterSwitch, 'general')).toBe(1);
+  });
+
+  it('rooms:update counts people, not tabs', async () => {
+    const alice = await newClient(1);
+
+    // Bob opens two tabs in "general": still one person there besides Alice.
+    const bobArrived = roomsUntil(alice, (r) => count(r, 'general') === 2);
+    await newClient(2);
+    await bobArrived;
+    const secondTab = roomsUntil(alice, () => true);
+    const bobSecondTab = await newClient(2);
+    expect(count(await secondTab, 'general')).toBe(2);
+
+    // That second tab moves to tech: Bob is now counted in both rooms, once each.
+    const afterSwitch = roomsUntil(alice, (r) => count(r, 'tech') === 1);
+    await joinRoom(bobSecondTab, 'tech');
+    expect(count(await afterSwitch, 'general')).toBe(2);
   });
 
   it('rooms:update has only counts, no member names', async () => {
