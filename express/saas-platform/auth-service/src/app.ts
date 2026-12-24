@@ -1,4 +1,5 @@
 import express from 'express';
+import { keys } from './lib/keys.js';
 import prisma from './lib/prisma.js';
 import { errorHandler } from './middlewares/error-handler.js';
 import authRoutes from './routes/auth.routes.js';
@@ -16,6 +17,13 @@ app.get('/health', async (_req, res) => {
   } catch {
     res.status(503).json({ status: 'error', service: 'auth-service', message: 'Database unavailable' });
   }
+});
+
+// The public key, for services that verify our tokens (products-service fetches
+// it at startup). Public by design: it can check a signature, not make one.
+app.get('/.well-known/jwks.json', (_req, res) => {
+  res.set('Cache-Control', 'public, max-age=300');
+  res.json({ keys: [keys().publicJwk] });
 });
 
 app.use('/auth', authRoutes);

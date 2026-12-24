@@ -1,6 +1,7 @@
 // Writes a new RSA key pair for signing JWTs (RS256):
 //   keys/private.pem  stays with auth-service (signs tokens)
-//   keys/public.pem   goes to every service that verifies tokens
+//   keys/public.pem   for reference only: other services read the public key
+//                     from GET /.well-known/jwks.json
 // Refuses to overwrite existing keys: a new pair logs everyone out.
 import { generateKeyPairSync } from 'node:crypto';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';

@@ -1,18 +1,19 @@
 # auth-service (Express)
 
-Owns users. Registers them, checks passwords, and signs **RS256** JWTs with its private key. Other services verify those tokens with the public key alone, so they can check a token but never make one, and they never call this service or read its database.
+Owns users. Registers them, checks passwords, and signs **RS256** JWTs with its private key. It publishes the public key at `/.well-known/jwks.json`. Other services fetch it once and then verify tokens on their own: they can check a token but never make one, and they never read this service's database.
 
 | | |
 |---|---|
 | Port | `3011` |
 | Database | `express_saas_auth` (Postgres from the root `docker-compose.yml`) |
-| Token | RS256, 15 minutes, `iss: auth-service`, `aud: saas-platform`, `sub: <user id>`, `role` |
+| Token | RS256, 15 minutes, `iss: auth-service`, `aud: saas-platform`, `sub: <user id>`, `role`; header `kid` names the signing key |
 
 ## Endpoints
 
 | Method | Path | Auth | What |
 |---|---|---|---|
 | `GET` | `/health` | | `{ status: "ok" }` if the database answers, otherwise 503 |
+| `GET` | `/.well-known/jwks.json` | | the public key as a JWKS (`{ keys: [ { kty, n, e, kid, alg, use } ] }`) |
 | `POST` | `/auth/register` | | `{ email, password, name }` → `201 { user, token }` |
 | `POST` | `/auth/login` | | `{ email, password }` → `{ user, token }` |
 | `GET` | `/auth/me` | Bearer | the current user |
@@ -32,7 +33,9 @@ npm run db:seed               # creates the admin from ADMIN_EMAIL / ADMIN_PASSW
 npm run dev
 ```
 
-`keys/` is git-ignored. **Never commit `keys/private.pem`**: anyone with it can sign a token for any user. `keys/public.pem` is the one to hand to products-service. In a deployment, put the private key's PEM in `JWT_PRIVATE_KEY` instead of a file.
+`keys/` is git-ignored, and each machine makes its own pair. **Never commit `keys/private.pem`**: anyone with it can sign a token for any user, admin included. Nothing needs to be copied to other services: they read the public key from `/.well-known/jwks.json`. In a deployment, put the private key's PEM in `JWT_PRIVATE_KEY` instead of a file.
+
+The `kid` is a thumbprint of the key (RFC 7638), so a new key pair gets a new `kid`. A new pair also logs everyone out, because old tokens no longer verify.
 
 ## Postman
 

@@ -1,3 +1,4 @@
+import { createPublicKey } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
@@ -92,6 +93,38 @@ describe('the JWT', () => {
   it('can be verified with the public key alone (what products-service will do)', async () => {
     const { token, user } = (await register()).body;
     const payload = jwt.verify(token, process.env.TEST_JWT_PUBLIC_KEY as string, {
+      algorithms: ['RS256'],
+      issuer: TOKEN_ISSUER,
+      audience: TOKEN_AUDIENCE,
+    }) as jwt.JwtPayload;
+
+    expect(payload.sub).toBe(String(user.id));
+  });
+});
+
+describe('GET /.well-known/jwks.json', () => {
+  it('publishes one RS256 public key, with no private parts', async () => {
+    const res = await request(app).get('/.well-known/jwks.json');
+
+    expect(res.status).toBe(200);
+    expect(res.body.keys).toHaveLength(1);
+    const [key] = res.body.keys;
+    expect(key).toMatchObject({ kty: 'RSA', alg: 'RS256', use: 'sig', kid: expect.any(String) });
+    // d, p, q, dp, dq and qi are the private half of an RSA key: never publish them.
+    for (const secret of ['d', 'p', 'q', 'dp', 'dq', 'qi']) expect(key).not.toHaveProperty(secret);
+  });
+
+  it("matches the kid in each token's header", async () => {
+    const { token } = (await register()).body;
+    const [key] = (await request(app).get('/.well-known/jwks.json')).body.keys;
+
+    expect(jwt.decode(token, { complete: true })?.header.kid).toBe(key.kid);
+  });
+
+  it('is enough to verify a token (what products-service will do)', async () => {
+    const { token, user } = (await register()).body;
+    const [key] = (await request(app).get('/.well-known/jwks.json')).body.keys;
+    const payload = jwt.verify(token, createPublicKey({ key, format: 'jwk' }), {
       algorithms: ['RS256'],
       issuer: TOKEN_ISSUER,
       audience: TOKEN_AUDIENCE,

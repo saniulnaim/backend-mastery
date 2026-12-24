@@ -15,8 +15,10 @@ export interface AuthPayload {
 }
 
 export function signToken(payload: AuthPayload): string {
-  return jwt.sign({ role: payload.role }, keys().privateKey, {
+  const { privateKey, kid } = keys();
+  return jwt.sign({ role: payload.role }, privateKey, {
     algorithm: 'RS256',
+    keyid: kid,
     subject: String(payload.id),
     issuer: TOKEN_ISSUER,
     audience: TOKEN_AUDIENCE,
