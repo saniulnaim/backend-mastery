@@ -10,3 +10,13 @@ export function parse<S extends z.ZodType>(schema: S, data: unknown): z.output<S
 
   return result.data;
 }
+
+export function parseId(raw: unknown, resource: string): number {
+  const id = Number(raw);
+
+  if (!Number.isInteger(id) || id <= 0 || id > 2_147_483_647) {
+    throw badRequest(`Invalid ${resource} ID`);
+  }
+
+  return id;
+}

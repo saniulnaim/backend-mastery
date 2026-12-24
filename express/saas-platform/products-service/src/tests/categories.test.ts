@@ -1,0 +1,98 @@
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import app from '../app.js';
+import prisma from '../lib/prisma.js';
+import { startFakeAuthService } from './fake-auth-service.js';
+
+let auth: Awaited<ReturnType<typeof startFakeAuthService>>;
+let adminToken: string;
+let customerToken: string;
+
+beforeAll(async () => {
+  auth = await startFakeAuthService();
+  process.env.AUTH_JWKS_URL = auth.jwksUrl;
+  adminToken = await auth.sign({ sub: '1', role: 'ADMIN' });
+  customerToken = await auth.sign({ sub: '2', role: 'CUSTOMER' });
+});
+
+beforeEach(async () => {
+  await prisma.product.deleteMany();
+  await prisma.category.deleteMany();
+});
+
+afterAll(async () => {
+  await auth.close();
+  await prisma.$disconnect();
+});
+
+const create = (name: string, token = adminToken) =>
+  request(app).post('/categories').set('Authorization', `Bearer ${token}`).send({ name });
+
+describe('reading categories', () => {
+  it('lists them by name, without a token', async () => {
+    await create('Mugs');
+    await create('Books');
+
+    const res = await request(app).get('/categories');
+
+    expect(res.status).toBe(200);
+    expect(res.body.map((c: { name: string }) => c.name)).toEqual(['Books', 'Mugs']);
+  });
+
+  it('gets one by id, 404 if missing, 400 if the id is not a number', async () => {
+    const { body } = await create('Mugs');
+
+    expect((await request(app).get(`/categories/${body.id}`)).body).toMatchObject({ name: 'Mugs', slug: 'mugs' });
+    expect((await request(app).get('/categories/999999')).status).toBe(404);
+    expect((await request(app).get('/categories/abc')).status).toBe(400);
+  });
+});
+
+describe('changing categories (admin only)', () => {
+  it('creates one with a slug', async () => {
+    const res = await create('Home & Garden');
+
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ name: 'Home & Garden', slug: 'home-garden' });
+  });
+
+  it('needs an admin token: 401 without one, 403 for a customer', async () => {
+    expect((await request(app).post('/categories').send({ name: 'Mugs' })).status).toBe(401);
+    expect((await create('Mugs', customerToken)).status).toBe(403);
+  });
+
+  it('refuses a name or slug that is taken with 409', async () => {
+    await create('Home & Garden');
+
+    expect((await create('Home & Garden')).status).toBe(409);
+    expect((await create('Home Garden')).status).toBe(409);
+  });
+
+  it('validates the body', async () => {
+    const res = await create('');
+
+    expect(res.status).toBe(400);
+    expect(res.body.message).toBe('Validation failed');
+  });
+
+  it('renames one, and 404s for a missing one', async () => {
+    const { body } = await create('Mugs');
+    const auth = { Authorization: `Bearer ${adminToken}` };
+
+    const res = await request(app).patch(`/categories/${body.id}`).set(auth).send({ name: 'Cups' });
+    expect(res.body).toMatchObject({ name: 'Cups', slug: 'cups' });
+
+    expect((await request(app).patch('/categories/999999').set(auth).send({ name: 'X' })).status).toBe(404);
+  });
+
+  it('deletes an empty one, but not one with products (409)', async () => {
+    const auth = { Authorization: `Bearer ${adminToken}` };
+    const empty = (await create('Empty')).body;
+    const used = (await create('Used')).body;
+    await prisma.product.create({ data: { name: 'Mug', slug: 'mug', priceCents: 100, stock: 1, categoryId: used.id } });
+
+    expect((await request(app).delete(`/categories/${empty.id}`).set(auth)).status).toBe(204);
+    expect((await request(app).delete(`/categories/${used.id}`).set(auth)).status).toBe(409);
+    expect((await request(app).delete(`/categories/${empty.id}`).set(auth)).status).toBe(404);
+  });
+});

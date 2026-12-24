@@ -12,6 +12,20 @@ Owns categories and products. Anyone can read them; only admins can change them.
 | Method | Path | Auth | What |
 |---|---|---|---|
 | `GET` | `/health` | | `{ status: "ok" }` if the database answers, otherwise 503 |
+| `GET` | `/categories` | | all categories, by name |
+| `GET` | `/categories/:id` | | one category |
+| `POST` | `/categories` | admin | `{ name }` → `201`; the slug is made from the name |
+| `PATCH` | `/categories/:id` | admin | `{ name }` |
+| `DELETE` | `/categories/:id` | admin | `204`; `409` if it still has products |
+| `GET` | `/products` | | `{ data, meta }`; query below |
+| `GET` | `/products/:id` | | one product, with its category |
+| `POST` | `/products` | admin | `{ name, description?, priceCents, stock, categoryId }` → `201` |
+| `PATCH` | `/products/:id` | admin | any of those fields; only the ones sent change |
+| `DELETE` | `/products/:id` | admin | `204` |
+
+`GET /products` takes `page` (from 1), `limit` (1 to 100, default 20), `q` (searches name and description, any case), `categoryId`, `minPrice` and `maxPrice` (in cents), `inStock=true`, and `sort`: `newest` (default), `price_asc`, `price_desc` or `name`.
+
+Duplicates are left to the database's unique indexes rather than checked first, so two requests at the same moment can't both get through: a taken category name or slug is a `409`, and a product whose slug was just taken picks the next free one (`red-mug-2`).
 
 Errors use the same shape as `auth-service`: `{ message, errors? }`.
 

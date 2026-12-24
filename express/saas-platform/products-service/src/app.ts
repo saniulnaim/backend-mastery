@@ -1,6 +1,8 @@
 import express from 'express';
 import prisma from './lib/prisma.js';
 import { errorHandler } from './middlewares/error-handler.js';
+import categoryRoutes from './routes/category.routes.js';
+import productRoutes from './routes/product.routes.js';
 
 // Internal service: clients reach it through the gateway, which handles CORS,
 // security headers and rate limits. This app only does categories and products.
@@ -16,6 +18,9 @@ app.get('/health', async (_req, res) => {
     res.status(503).json({ status: 'error', service: 'products-service', message: 'Database unavailable' });
   }
 });
+
+app.use('/categories', categoryRoutes);
+app.use('/products', productRoutes);
 
 app.use((req, res) => {
   res.status(404).json({ message: `Route not found: ${req.method} ${req.originalUrl}` });
