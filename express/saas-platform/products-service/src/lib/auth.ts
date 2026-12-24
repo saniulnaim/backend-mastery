@@ -1,0 +1,76 @@
+import { createRemoteJWKSet, errors, jwtVerify } from 'jose';
+import { z } from 'zod';
+
+// Must match auth-service's src/lib/tokens.ts.
+export const TOKEN_ISSUER = 'auth-service';
+export const TOKEN_AUDIENCE = 'saas-platform';
+
+const DEFAULT_JWKS_URL = 'http://localhost:3011/.well-known/jwks.json';
+
+export type Role = 'CUSTOMER' | 'ADMIN';
+
+export interface AuthPayload {
+  id: number;
+  role: Role;
+}
+
+// The claims this service relies on. A token that verifies but lacks them is
+// still refused.
+const claimsSchema = z.object({
+  sub: z.string().regex(/^[1-9]\d*$/),
+  role: z.enum(['CUSTOMER', 'ADMIN']),
+});
+
+let jwks: ReturnType<typeof createRemoteJWKSet> | undefined;
+
+// auth-service's public keys, fetched from its JWKS URL on first use. jose
+// caches them, and fetches again when a token names a kid it hasn't seen
+// (after a 30s cooldown), so a new key pair in auth-service is picked up
+// without restarting this service.
+function authKeys() {
+  jwks ??= createRemoteJWKSet(new URL(process.env.AUTH_JWKS_URL ?? DEFAULT_JWKS_URL));
+  return jwks;
+}
+
+// Errors that mean "this token is no good" (401). Anything else, such as a
+// timeout or auth-service being down, means we couldn't check it (503).
+const BAD_TOKEN = new Set<string>([
+  errors.JWTClaimValidationFailed.code,
+  errors.JWTExpired.code,
+  errors.JWTInvalid.code,
+  errors.JWSInvalid.code,
+  errors.JWSSignatureVerificationFailed.code,
+  errors.JOSEAlgNotAllowed.code,
+  errors.JOSENotSupported.code,
+  errors.JWKSNoMatchingKey.code,
+  errors.JWKSMultipleMatchingKeys.code,
+]);
+
+export class InvalidTokenError extends Error {}
+export class AuthUnavailableError extends Error {}
+
+export async function verifyToken(token: string): Promise<AuthPayload> {
+  let payload: unknown;
+
+  try {
+    // Pinned like auth-service does: never let the token's header pick the
+    // algorithm, and refuse tokens meant for another issuer or audience.
+    ({ payload } = await jwtVerify(token, authKeys(), {
+      algorithms: ['RS256'],
+      issuer: TOKEN_ISSUER,
+      audience: TOKEN_AUDIENCE,
+    }));
+  } catch (error) {
+    if (error instanceof errors.JOSEError && BAD_TOKEN.has(error.code)) {
+      throw new InvalidTokenError(error.message);
+    }
+    throw new AuthUnavailableError('Could not fetch the public keys from auth-service', { cause: error });
+  }
+
+  const claims = claimsSchema.safeParse(payload);
+  if (!claims.success) {
+    throw new InvalidTokenError('Token is missing sub or role');
+  }
+
+  return { id: Number(claims.data.sub), role: claims.data.role };
+}

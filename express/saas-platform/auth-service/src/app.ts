@@ -19,8 +19,9 @@ app.get('/health', async (_req, res) => {
   }
 });
 
-// The public key, for services that verify our tokens (products-service fetches
-// it at startup). Public by design: it can check a signature, not make one.
+// The public key, for services that verify our tokens (products-service reads
+// it with jose's createRemoteJWKSet, which caches it and fetches again when a
+// token names a new kid). Public by design: it can check a signature, not make one.
 app.get('/.well-known/jwks.json', (_req, res) => {
   res.set('Cache-Control', 'public, max-age=300');
   res.json({ keys: [keys().publicJwk] });

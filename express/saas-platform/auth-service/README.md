@@ -1,6 +1,6 @@
 # auth-service (Express)
 
-Owns users. Registers them, checks passwords, and signs **RS256** JWTs with its private key. It publishes the public key at `/.well-known/jwks.json`. Other services fetch it once and then verify tokens on their own: they can check a token but never make one, and they never read this service's database.
+Owns users. Registers them, checks passwords, and signs **RS256** JWTs with its private key. It publishes the public key at `/.well-known/jwks.json`. Other services fetch it from there, cache it, and verify tokens on their own: they can check a token but never make one, and they never read this service's database.
 
 | | |
 |---|---|

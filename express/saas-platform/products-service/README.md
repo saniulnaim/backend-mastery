@@ -15,12 +15,28 @@ Owns categories and products. Anyone can read them; only admins can change them.
 
 Errors use the same shape as `auth-service`: `{ message, errors? }`.
 
+## How it checks tokens
+
+[`src/lib/auth.ts`](src/lib/auth.ts) verifies the `Authorization: Bearer <token>` header with [`jose`](https://github.com/panva/jose):
+
+- The public keys come from `AUTH_JWKS_URL` (auth-service's `/.well-known/jwks.json`) through `createRemoteJWKSet`. It fetches them on the first request and caches them. When a token names a `kid` it hasn't seen, it fetches again (at most once every 30 seconds), so a new key pair in auth-service works without restarting this service.
+- `RS256`, issuer `auth-service` and audience `saas-platform` are pinned, as in auth-service's `tokens.ts`. The token's own header never picks the algorithm.
+- The token must also carry a numeric `sub` (user id) and a `role` of `CUSTOMER` or `ADMIN`.
+
+| Situation | Answer |
+|---|---|
+| No token, bad signature, expired, other issuer or audience, unknown `kid` | `401` |
+| Valid token, but the route needs `ADMIN` | `403` |
+| auth-service can't be reached to fetch the keys | `503` |
+
+auth-service must be running for requests with a token. Requests without one, and `/health`, don't need it.
+
 ## Run it
 
 ```bash
 docker compose up -d          # from the repo root: Postgres on localhost:5433
 cd express/saas-platform/products-service
-cp .env.example .env
+cp .env.example .env          # AUTH_JWKS_URL points at auth-service on 3011
 npm install
 npm run db:migrate            # creates the tables
 npm run dev
@@ -32,4 +48,4 @@ npm run dev
 npm test
 ```
 
-The tests use their own database, `express_saas_products_test`, which they create and migrate on the first run.
+The tests use their own database, `express_saas_products_test`, which they create and migrate on the first run. They don't need auth-service: [`src/tests/fake-auth-service.ts`](src/tests/fake-auth-service.ts) serves a JWKS and signs tokens like it does.
