@@ -56,6 +56,12 @@ npm run db:migrate            # creates the tables
 npm run dev
 ```
 
+## Postman
+
+[`postman/products-service.postman_collection.json`](postman/products-service.postman_collection.json): import it in Postman, start auth-service and this service, and set the `adminPassword` collection variable to your `ADMIN_PASSWORD`. Then run the folders top to bottom (or **Run collection**). It gets an admin and a customer token from auth-service, then goes health → categories → products → clean-up, and each request checks its own response, including the 401, 403, 404 and 409 cases. Names get a suffix per run and the last folder deletes what the run made, so it can run again.
+
+It calls the services directly (`baseUrl` 3012, `authUrl` 3011). Once the gateway exists, set both to `http://localhost:3010`.
+
 ## Tests
 
 ```bash
