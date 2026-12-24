@@ -17,13 +17,13 @@ express/saas-platform/
 | auth-service | `3011` | `express_saas_auth` |
 | products-service | `3012` | `express_saas_products` |
 
-Databases run in Postgres from the root `docker-compose.yml`. Each service owns its database, and no service reads another's tables.
+Databases run in Postgres from the root `docker-compose.yml` (`docker compose up -d`), at `postgresql://postgres:postgres@localhost:5433/<database>`. Each service owns its database, and no service reads another's tables.
 
 ## Core features
 
 Day 22 to 24 · microservices (one PR each)
 
-- [ ] Auth service: register, login, issue JWTs
+- [x] Auth service: register, login, issue RS256 JWTs ([`auth-service`](auth-service/))
 - [ ] Products service: product CRUD, verifies JWTs from the auth service
 - [ ] API gateway: one entry point that forwards to the right service
 

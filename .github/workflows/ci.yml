@@ -1,0 +1,57 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    name: ${{ matrix.project }}
+    runs-on: ubuntu-latest
+    env:
+      # No .env in CI. Prisma's config needs DATABASE_URL even for `prisma generate`
+      # (run by npm ci). The test configs set their own database on top of this.
+      DATABASE_URL: file:./ci.db
+      JWT_SECRET: ci-only-secret
+    # Postgres for the week 4 services, on 5433 like the root docker-compose.yml,
+    # so each service's default test database URL works here unchanged (its
+    # test setup creates the database and runs the migrations). Started for
+    # every project, but only the week 4 services use it.
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    strategy:
+      fail-fast: false
+      matrix:
+        project:
+          - project-express
+          - project-nestjs
+          - frontend
+          - express/saas-platform/auth-service
+          # Add each week 4 service here when it is scaffolded.
+    defaults:
+      run:
+        working-directory: ${{ matrix.project }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: ${{ matrix.project }}/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run test --if-present
+      - run: npm run test:e2e --if-present
+      - run: npm run build
