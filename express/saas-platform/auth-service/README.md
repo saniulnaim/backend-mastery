@@ -25,11 +25,11 @@ Errors use the same shape as `project-express`: `{ message, errors? }`.
 ```bash
 docker compose up -d          # from the repo root: Postgres on localhost:5433
 cd express/saas-platform/auth-service
-cp .env.example .env
+cp .env.example .env          # then set ADMIN_PASSWORD in .env
 npm install
 npm run keys                  # writes keys/private.pem and keys/public.pem
 npm run db:migrate            # creates the tables
-npm run db:seed               # creates the admin from ADMIN_EMAIL / ADMIN_PASSWORD
+npm run db:seed               # creates the admin from ADMIN_EMAIL / ADMIN_PASSWORD (refuses without a password)
 npm run dev
 ```
 

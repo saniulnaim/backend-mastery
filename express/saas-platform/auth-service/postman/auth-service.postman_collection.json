@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Express SaaS · auth-service",
-    "description": "Week 4 auth-service (Express). Calls the service directly on port 3011; once the gateway exists, change baseUrl to http://localhost:3010.\n\nBefore running:\n1. From the repo root: docker compose up -d\n2. In express/saas-platform/auth-service: cp .env.example .env, npm install, npm run keys, npm run db:migrate, npm run db:seed\n3. npm run dev\n\nThen run the folders top to bottom (or Run collection): health and public key, register, login, /auth/me, admin. Every run registers a new user (newUserEmail is set by a pre-request script), so the collection can be run again without clashing.\n\nadminEmail / adminPassword must match ADMIN_EMAIL / ADMIN_PASSWORD in .env (defaults shown here).",
+    "description": "Week 4 auth-service (Express). Calls the service directly on port 3011; once the gateway exists, change baseUrl to http://localhost:3010.\n\nBefore running:\n1. From the repo root: docker compose up -d\n2. In express/saas-platform/auth-service: cp .env.example .env (set ADMIN_PASSWORD in it), npm install, npm run keys, npm run db:migrate, npm run db:seed\n3. npm run dev\n\nThen run the folders top to bottom (or Run collection): health and public key, register, login, /auth/me, admin. Every run registers a new user (newUserEmail is set by a pre-request script), so the collection can be run again without clashing.\n\nSet adminPassword (and adminEmail, if you changed it) in the collection variables to match ADMIN_EMAIL / ADMIN_PASSWORD in .env. adminPassword is empty here, because the admin password is never committed.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -17,7 +17,7 @@
     },
     {
       "key": "adminPassword",
-      "value": "change-me-please",
+      "value": "",
       "type": "string"
     },
     {
