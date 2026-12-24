@@ -23,7 +23,7 @@ Databases run in Postgres from the root `docker-compose.yml` (`docker compose up
 
 Day 22 to 24 · microservices (one PR each)
 
-- [ ] Auth service: register, login, issue JWTs
+- [x] Auth service: register, login, issue RS256 JWTs ([`auth-service`](auth-service/))
 - [ ] Products service: product CRUD, verifies JWTs from the auth service
 - [ ] API gateway: one entry point that forwards to the right service
 

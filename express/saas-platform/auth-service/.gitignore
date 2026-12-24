@@ -1,0 +1,6 @@
+node_modules/
+dist/
+src/generated/
+.env
+# RSA key pair from `npm run keys`. The private key signs every token: never commit it.
+keys/

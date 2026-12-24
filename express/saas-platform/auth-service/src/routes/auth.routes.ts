@@ -1,0 +1,79 @@
+import bcrypt from 'bcryptjs';
+import { Router } from 'express';
+import { z } from 'zod';
+import type { User } from '../generated/prisma/client.js';
+import { conflict, unauthorized } from '../lib/errors.js';
+import prisma from '../lib/prisma.js';
+import { signToken } from '../lib/tokens.js';
+import { parse } from '../lib/validate.js';
+import { authenticate, currentAuth } from '../middlewares/authenticate.js';
+
+const registerSchema = z.strictObject({
+  email: z.string().trim().toLowerCase().pipe(z.email()),
+  password: z.string().min(8).max(72),
+  name: z.string().trim().min(1).max(100),
+});
+
+const loginSchema = z.strictObject({
+  email: z.string().trim().toLowerCase().min(1),
+  password: z.string().min(1),
+});
+
+// Never send passwordHash.
+const publicUser = (user: User) => ({
+  id: user.id,
+  email: user.email,
+  name: user.name,
+  role: user.role,
+});
+
+const session = (user: User) => ({
+  user: publicUser(user),
+  token: signToken({ id: user.id, role: user.role }),
+});
+
+const router = Router();
+
+router.post('/register', async (req, res) => {
+  const input = parse(registerSchema, req.body);
+
+  if (await prisma.user.findUnique({ where: { email: input.email } })) {
+    throw conflict('Email already registered');
+  }
+
+  const user = await prisma.user.create({
+    data: {
+      email: input.email,
+      name: input.name,
+      passwordHash: await bcrypt.hash(input.password, 10),
+    },
+  });
+
+  res.status(201).json(session(user));
+});
+
+router.post('/login', async (req, res) => {
+  const input = parse(loginSchema, req.body);
+  const user = await prisma.user.findUnique({ where: { email: input.email } });
+
+  // Same message for "no such user" and "wrong password", so the response
+  // doesn't reveal which emails are registered.
+  if (!user || !(await bcrypt.compare(input.password, user.passwordHash))) {
+    throw unauthorized('Invalid email or password');
+  }
+
+  res.json(session(user));
+});
+
+router.get('/me', authenticate, async (_req, res) => {
+  const user = await prisma.user.findUnique({ where: { id: currentAuth(res).id } });
+
+  // The token is valid but the user was deleted since it was issued.
+  if (!user) {
+    throw unauthorized();
+  }
+
+  res.json(publicUser(user));
+});
+
+export default router;
