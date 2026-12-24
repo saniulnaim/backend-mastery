@@ -32,6 +32,11 @@ const session = (user: User) => ({
   token: signToken({ id: user.id, role: user.role }),
 });
 
+// Login compares against this when the email is unknown, so an unknown email
+// costs the same bcrypt work as a wrong password and the response time doesn't
+// reveal which emails are registered. Same cost factor (10) as real hashes.
+const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', 10);
+
 const router = Router();
 
 router.post('/register', async (req, res) => {
@@ -58,9 +63,12 @@ router.post('/login', async (req, res) => {
   const input = parse(loginSchema, req.body);
   const user = await prisma.user.findUnique({ where: { email: input.email } });
 
-  // Same message for "no such user" and "wrong password", so the response
-  // doesn't reveal which emails are registered.
-  if (!user || !(await bcrypt.compare(input.password, user.passwordHash))) {
+  // Always run bcrypt, and give the same message for "no such user" and
+  // "wrong password", so neither the answer nor its timing reveals which
+  // emails are registered.
+  const passwordMatches = await bcrypt.compare(input.password, user?.passwordHash ?? DUMMY_HASH);
+
+  if (!user || !passwordMatches) {
     throw unauthorized('Invalid email or password');
   }
 

@@ -1,4 +1,5 @@
 import { createPublicKey } from 'node:crypto';
+import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import request from 'supertest';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -97,6 +98,15 @@ describe('POST /auth/login', () => {
     expect(wrongPassword.status).toBe(401);
     expect(unknownEmail.status).toBe(401);
     expect(wrongPassword.body).toEqual(unknownEmail.body);
+  });
+
+  it('still runs bcrypt for an unknown email, so it takes as long as a wrong password', async () => {
+    const compare = vi.spyOn(bcrypt, 'compare');
+
+    const res = await login({ email: 'nobody@example.com', password: alice.password });
+
+    expect(res.status).toBe(401);
+    expect(compare).toHaveBeenCalledOnce();
   });
 });
 
