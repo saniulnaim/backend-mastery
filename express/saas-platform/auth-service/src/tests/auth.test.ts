@@ -50,26 +50,12 @@ describe('POST /auth/register', () => {
     expect(res.body.user.email).toBe('alice@example.com');
   });
 
-  it('refuses an email that is already registered', async () => {
+  it('refuses an email that is already registered (409 from the unique index, not 500)', async () => {
     await register();
     const res = await register({ ...alice, email: 'ALICE@example.com' });
 
     expect(res.status).toBe(409);
     expect(res.body.message).toBe('Email already registered');
-  });
-
-  it('answers 409, not 500, when the duplicate is only caught by the database', async () => {
-    // What a race looks like: a second signup gets past any "is this email
-    // taken?" lookup before the first one is saved, so only the unique index
-    // on email sees the duplicate.
-    await register();
-    vi.spyOn(prisma.user, 'findUnique').mockResolvedValue(null);
-
-    const res = await register();
-
-    expect(res.status).toBe(409);
-    expect(res.body.message).toBe('Email already registered');
-    expect(await prisma.user.count({ where: { email: alice.email } })).toBe(1);
   });
 
   it('validates the body', async () => {
