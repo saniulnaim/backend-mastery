@@ -1,7 +1,7 @@
 import { createPublicKey } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import request from 'supertest';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import app from '../app.js';
 import prisma from '../lib/prisma.js';
 import { TOKEN_AUDIENCE, TOKEN_ISSUER } from '../lib/tokens.js';
@@ -10,6 +10,10 @@ const alice = { email: 'alice@example.com', password: 'password123', name: 'Alic
 
 beforeEach(async () => {
   await prisma.user.deleteMany();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 afterAll(async () => {
@@ -50,6 +54,21 @@ describe('POST /auth/register', () => {
     const res = await register({ ...alice, email: 'ALICE@example.com' });
 
     expect(res.status).toBe(409);
+    expect(res.body.message).toBe('Email already registered');
+  });
+
+  it('answers 409, not 500, when the duplicate is only caught by the database', async () => {
+    // What a race looks like: a second signup gets past any "is this email
+    // taken?" lookup before the first one is saved, so only the unique index
+    // on email sees the duplicate.
+    await register();
+    vi.spyOn(prisma.user, 'findUnique').mockResolvedValue(null);
+
+    const res = await register();
+
+    expect(res.status).toBe(409);
+    expect(res.body.message).toBe('Email already registered');
+    expect(await prisma.user.count({ where: { email: alice.email } })).toBe(1);
   });
 
   it('validates the body', async () => {

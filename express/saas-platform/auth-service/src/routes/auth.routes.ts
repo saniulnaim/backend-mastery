@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import { z } from 'zod';
-import type { User } from '../generated/prisma/client.js';
+import { Prisma, type User } from '../generated/prisma/client.js';
 import { conflict, unauthorized } from '../lib/errors.js';
 import prisma from '../lib/prisma.js';
 import { signToken } from '../lib/tokens.js';
@@ -37,17 +37,19 @@ const router = Router();
 router.post('/register', async (req, res) => {
   const input = parse(registerSchema, req.body);
 
-  if (await prisma.user.findUnique({ where: { email: input.email } })) {
-    throw conflict('Email already registered');
-  }
+  const passwordHash = await bcrypt.hash(input.password, 10);
 
-  const user = await prisma.user.create({
-    data: {
-      email: input.email,
-      name: input.name,
-      passwordHash: await bcrypt.hash(input.password, 10),
-    },
-  });
+  // No "does this email exist?" check first: two signups at the same moment
+  // would both pass it. The unique index on email decides instead, and its
+  // error (P2002) becomes a 409.
+  const user = await prisma.user
+    .create({ data: { email: input.email, name: input.name, passwordHash } })
+    .catch((error: unknown) => {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw conflict('Email already registered');
+      }
+      throw error;
+    });
 
   res.status(201).json(session(user));
 });
