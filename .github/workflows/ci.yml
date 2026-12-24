@@ -39,6 +39,7 @@ jobs:
           - project-nestjs
           - frontend
           - express/saas-platform/auth-service
+          - express/saas-platform/products-service
           # Add each week 4 service here when it is scaffolded.
     defaults:
       run:
