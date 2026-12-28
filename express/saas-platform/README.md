@@ -1,6 +1,6 @@
 # Express · SaaS platform + microservices
 
-> **Week 4** · ⚪ not started. Same features as [`nestjs/saas-platform`](../../nestjs/saas-platform/) (NestJS): a feature is done only when it works in both.
+> **Week 4** · 🔵 in progress. Same features as [`nestjs/saas-platform`](../../nestjs/saas-platform/) (NestJS): a feature is done only when it works in both.
 
 Three services, each its own npm package and process. Clients only talk to the gateway.
 
@@ -24,7 +24,7 @@ Databases run in Postgres from the root `docker-compose.yml` (`docker compose up
 Day 22 to 24 · microservices (one PR each)
 
 - [x] Auth service: register, login, issue RS256 JWTs ([`auth-service`](auth-service/))
-- [ ] Products service: product CRUD, verifies JWTs from the auth service
+- [x] Products service: category and product CRUD, admin-only writes, verifies JWTs through the auth service's JWKS ([`products-service`](products-service/))
 - [ ] API gateway: one entry point that forwards to the right service
 
 Day 25 to 27 · SaaS

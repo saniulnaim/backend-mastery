@@ -16,7 +16,7 @@
 | 1 | E-commerce API | [`project-express`](project-express/) | [`project-nestjs`](project-nestjs/) | 🔵 Built and tested, not deployed |
 | 2 | Authentication system | [`project-express`](project-express/) | [`project-nestjs`](project-nestjs/) | 🔵 Built and tested, not deployed |
 | 3 | Real-time chat | [`project-express`](project-express/) + [`frontend`](frontend/) | [`project-nestjs`](project-nestjs/) + [`frontend`](frontend/) | 🔵 Built and tested, not deployed |
-| 4 | SaaS platform + microservices | [`express/saas-platform`](express/saas-platform/) | [`nestjs/saas-platform`](nestjs/saas-platform/) | ⚪ Not started |
+| 4 | SaaS platform + microservices | [`express/saas-platform`](express/saas-platform/) | [`nestjs/saas-platform`](nestjs/saas-platform/) | 🔵 Express in progress, NestJS not started |
 
 Status key: ⚪ not started · 🟡 scaffolded · 🔵 in progress · 🟢 built, tested and deployed
 
