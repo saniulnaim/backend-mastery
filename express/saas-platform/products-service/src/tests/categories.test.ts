@@ -61,11 +61,34 @@ describe('changing categories (admin only)', () => {
     expect((await create('Mugs', customerToken)).status).toBe(403);
   });
 
-  it('refuses a name or slug that is taken with 409', async () => {
+  it('refuses a name that is taken with 409', async () => {
     await create('Home & Garden');
+    await create('বই');
 
     expect((await create('Home & Garden')).status).toBe(409);
-    expect((await create('Home Garden')).status).toBe(409);
+    expect((await create('বই')).status).toBe(409);
+  });
+
+  it('gives a different name with the same slug the next free slug', async () => {
+    await create('Home & Garden');
+    expect((await create('Home Garden')).body.slug).toBe('home-garden-2');
+
+    // No Latin letters, so both slugs start as "item".
+    expect((await create('বই')).body).toMatchObject({ name: 'বই', slug: 'item' });
+    const toys = await create('খেলনা');
+    expect(toys.status).toBe(201);
+    expect(toys.body.slug).toBe('item-2');
+  });
+
+  it('renames to a taken slug with the next free one, to a taken name with 409, and keeps its own slug', async () => {
+    const auth = { Authorization: `Bearer ${adminToken}` };
+    await create('বই');
+    const { body } = await create('Toys');
+    const rename = (name: string) => request(app).patch(`/categories/${body.id}`).set(auth).send({ name });
+
+    expect((await rename('খেলনা')).body.slug).toBe('item-2');
+    expect((await rename('খেলনা')).body.slug).toBe('item-2');
+    expect((await rename('বই')).status).toBe(409);
   });
 
   it('validates the body', async () => {

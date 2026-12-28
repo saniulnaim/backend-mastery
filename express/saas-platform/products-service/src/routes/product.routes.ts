@@ -4,7 +4,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { isForeignKeyViolation, isNotFound, isUniqueViolation } from '../lib/db-errors.js';
 import { conflict, notFound } from '../lib/errors.js';
 import prisma from '../lib/prisma.js';
-import { slugify } from '../lib/slug.js';
+import { saveWithSlug } from '../lib/slug.js';
 import { MAX_INT, parse, parseId } from '../lib/validate.js';
 import { authenticate, requireRole } from '../middlewares/authenticate.js';
 
@@ -57,36 +57,12 @@ const withCategory = { category: { select: { id: true, name: true, slug: true } 
 
 const admin = [authenticate, requireRole('ADMIN')];
 
-// The first free slug for a name: "red-mug", then "red-mug-2", "red-mug-3"...
-async function freeSlug(name: string, exceptId?: number): Promise<string> {
-  const base = slugify(name);
-  const taken = new Set(
-    (
-      await prisma.product.findMany({
-        where: { slug: { startsWith: base }, ...(exceptId === undefined ? {} : { NOT: { id: exceptId } }) },
-        select: { slug: true },
-      })
-    ).map((product) => product.slug),
-  );
-
-  let slug = base;
-  for (let n = 2; taken.has(slug); n++) {
-    slug = `${base}-${n}`;
-  }
-  return slug;
-}
-
-// Saves with a free slug. If another request takes the same slug in between,
-// the unique index refuses it and we pick again, a few times at most.
-async function saveWithSlug<T>(name: string, exceptId: number | undefined, save: (slug: string) => Promise<T>): Promise<T> {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await save(await freeSlug(name, exceptId));
-    } catch (error) {
-      if (!isUniqueViolation(error) || attempt === 3) throw error;
-    }
-  }
-}
+// Slugs that start with base, leaving out the product being renamed.
+const takenSlugs = (exceptId?: number) => (base: string) =>
+  prisma.product.findMany({
+    where: { slug: { startsWith: base }, ...(exceptId === undefined ? {} : { NOT: { id: exceptId } }) },
+    select: { slug: true },
+  });
 
 const fail = (error: unknown): never => {
   // categoryId points to no category.
@@ -154,7 +130,7 @@ router.get('/:id', async (req, res) => {
 router.post('/', ...admin, async (req, res) => {
   const input = parse(createSchema, req.body);
 
-  const product = await saveWithSlug(input.name, undefined, (slug) =>
+  const product = await saveWithSlug(input.name, takenSlugs(), (slug) =>
     prisma.product.create({ data: { ...input, slug }, include: withCategory }),
   ).catch(fail);
 
@@ -172,7 +148,7 @@ router.patch('/:id', ...admin, async (req, res) => {
   const update = (slug?: string) =>
     prisma.product.update({ where: { id }, data: slug === undefined ? data : { ...data, slug }, include: withCategory });
 
-  const product = await (input.name === undefined ? update() : saveWithSlug(input.name, id, update)).catch(fail);
+  const product = await (input.name === undefined ? update() : saveWithSlug(input.name, takenSlugs(id), update)).catch(fail);
 
   res.json(product);
 });

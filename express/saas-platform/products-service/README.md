@@ -25,7 +25,7 @@ Owns categories and products. Anyone can read them; only admins can change them.
 
 `GET /products` takes `page` (from 1), `limit` (1 to 100, default 20), `q` (searches name and description, any case), `categoryId`, `minPrice` and `maxPrice` (in cents), `inStock=true`, and `sort`: `newest` (default), `price_asc`, `price_desc` or `name`.
 
-Duplicates are left to the database's unique indexes rather than checked first, so two requests at the same moment can't both get through: a taken category name or slug is a `409`, and a product whose slug was just taken picks the next free one (`red-mug-2`).
+Duplicates are left to the database's unique indexes rather than checked first, so two requests at the same moment can't both get through: a taken category name is a `409`, and a category or product whose slug is taken gets the next free one (`red-mug-2`). Slugs keep only `a-z` and `0-9`, so a name with none of them, like a Bangla one, gets `item`, then `item-2`.
 
 Errors use the same shape as `auth-service`: `{ message, errors? }`.
 
