@@ -54,6 +54,9 @@ jobs:
           cache-dependency-path: ${{ matrix.project }}/package-lock.json
       - run: npm ci
       - run: npm run lint
+      # The swc builds and vitest strip types without checking them, and nest
+      # build skips the tests. frontend has no such script: ng build checks it.
+      - run: npm run typecheck --if-present
       - run: npm run test --if-present
       - run: npm run test:e2e --if-present
       - run: npm run build
