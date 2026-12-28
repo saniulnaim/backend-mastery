@@ -101,6 +101,10 @@ describe('a missing or bad token gets 401', () => {
     expect((await get('/private', token)).status).toBe(401);
   });
 
+  it('no exp, which would make it valid forever', async () => {
+    expect((await get('/private', await auth.sign({}, { expiresIn: null }))).status).toBe(401);
+  });
+
   it('verifies but has no usable sub or role', async () => {
     expect((await get('/private', await auth.sign({ role: 'SUPERUSER' }))).status).toBe(401);
     expect((await get('/private', await auth.sign({ sub: 'alice' }))).status).toBe(401);

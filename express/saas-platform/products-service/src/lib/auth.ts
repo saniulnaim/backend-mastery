@@ -59,6 +59,9 @@ export async function verifyToken(token: string): Promise<AuthPayload> {
       algorithms: ['RS256'],
       issuer: TOKEN_ISSUER,
       audience: TOKEN_AUDIENCE,
+      // checks exp only when it is there: without this, a token with no
+      // exp would be valid forever.
+      requiredClaims: ['exp'],
     }));
   } catch (error) {
     if (error instanceof errors.JOSEError && BAD_TOKEN.has(error.code)) {

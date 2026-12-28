@@ -35,6 +35,7 @@ Errors use the same shape as `auth-service`: `{ message, errors? }`.
 
 - The public keys come from `AUTH_JWKS_URL` (auth-service's `/.well-known/jwks.json`) through `createRemoteJWKSet`. It fetches them on the first request and caches them. When a token names a `kid` it hasn't seen, it fetches again (at most once every 30 seconds), so a new key pair in auth-service works without restarting this service.
 - `RS256`, issuer `auth-service` and audience `saas-platform` are pinned, as in auth-service's `tokens.ts`. The token's own header never picks the algorithm.
+- The token must have an `exp`. `jose` only checks it when it is there, so a token without one would never expire.
 - The token must also carry a numeric `sub` (user id) and a `role` of `CUSTOMER` or `ADMIN`.
 
 | Situation | Answer |
