@@ -40,6 +40,7 @@ jobs:
           - frontend
           - express/saas-platform/auth-service
           - express/saas-platform/products-service
+          - express/saas-platform/gateway
           # Add each week 4 service here when it is scaffolded.
     defaults:
       run:
