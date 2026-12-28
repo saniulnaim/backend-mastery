@@ -130,6 +130,14 @@ describe('reading products (no token needed)', () => {
     expect((await list('?limit=1000')).status).toBe(400);
   });
 
+  it('refuses numbers too large for the database with 400, not 500', async () => {
+    for (const field of ['page', 'minPrice', 'maxPrice', 'categoryId']) {
+      expect((await list(`?${field}=2147483648`)).status, field).toBe(400);
+      expect((await list(`?${field}=2147483647`)).status, field).toBe(200);
+    }
+    expect((await list('?page=2147483647&limit=100')).status).toBe(200);
+  });
+
   it('gets one by id with its category, 404 if missing, 400 if the id is not a number', async () => {
     const [first] = (await list('?sort=name')).body.data;
 

@@ -5,15 +5,15 @@ import { isForeignKeyViolation, isNotFound, isUniqueViolation } from '../lib/db-
 import { conflict, notFound } from '../lib/errors.js';
 import prisma from '../lib/prisma.js';
 import { slugify } from '../lib/slug.js';
-import { parse, parseId } from '../lib/validate.js';
+import { MAX_INT, parse, parseId } from '../lib/validate.js';
 import { authenticate, requireRole } from '../middlewares/authenticate.js';
 
 const productShape = {
   name: z.string().trim().min(1).max(120),
   description: z.string().trim().max(2000),
-  priceCents: z.number().int().min(0).max(2_147_483_647),
-  stock: z.number().int().min(0).max(2_147_483_647),
-  categoryId: z.number().int().positive().max(2_147_483_647),
+  priceCents: z.number().int().min(0).max(MAX_INT),
+  stock: z.number().int().min(0).max(MAX_INT),
+  categoryId: z.number().int().positive().max(MAX_INT),
 };
 
 const createSchema = z.strictObject({
@@ -31,12 +31,12 @@ const updateSchema = z
 
 const listSchema = z
   .object({
-    page: z.coerce.number().int().min(1).default(1),
+    page: z.coerce.number().int().min(1).max(MAX_INT).default(1),
     limit: z.coerce.number().int().min(1).max(100).default(20),
     q: z.string().trim().min(1).optional(),
-    categoryId: z.coerce.number().int().positive().max(2_147_483_647).optional(),
-    minPrice: z.coerce.number().int().min(0).optional(),
-    maxPrice: z.coerce.number().int().min(0).optional(),
+    categoryId: z.coerce.number().int().positive().max(MAX_INT).optional(),
+    minPrice: z.coerce.number().int().min(0).max(MAX_INT).optional(),
+    maxPrice: z.coerce.number().int().min(0).max(MAX_INT).optional(),
     inStock: z.literal('true').optional(),
     sort: z.enum(['price_asc', 'price_desc', 'newest', 'name']).default('newest'),
   })
