@@ -30,6 +30,7 @@ export const echo =
         method: req.method,
         url: req.url,
         authorization: req.headers.authorization,
+        forwardedFor: req.headers['x-forwarded-for'],
         body,
       }),
     );

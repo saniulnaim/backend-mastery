@@ -16,9 +16,13 @@ The one service clients talk to. It forwards each request to the service that ow
 | `GET /health` | answered here: asks both services for their `/health` |
 | anything else | `404`, answered here |
 
-Paths, bodies and headers are passed on, and a service's own errors come back unchanged. The services' internal paths, like auth-service's `/.well-known/jwks.json`, can't be reached through the gateway.
+Paths, bodies and headers (except `X-Forwarded-For`, below) are passed on, and a service's own errors come back unchanged. The services' internal paths, like auth-service's `/.well-known/jwks.json`, can't be reached through the gateway.
 
-The gateway doesn't check tokens. It passes the `Authorization` header on, and each service verifies the token itself, so those rules live in one place and a service is still protected if something reaches it directly.
+The gateway doesn't check tokens. It passes the `Authorization` header on, and each service verifies the token itself, so those rules live in one place and hold even if something reaches a service directly.
+
+That is only true for tokens. The rate limits, including the one on login and register, exist only here: anyone who can reach auth-service on `3011` skips them. **When deploying, make only the gateway (`3010`) public** and keep `3011` and `3012` on a private network.
+
+Services get the client's IP in `X-Forwarded-For`. The gateway sets it and drops whatever the client sent.
 
 ## Answers from the gateway itself
 

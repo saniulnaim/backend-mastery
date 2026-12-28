@@ -32,6 +32,15 @@ export const createApp = (config: Config) => {
   // One limiter for both paths, so they share a count.
   app.post(['/auth/login', '/auth/register'], authRateLimit(config.AUTH_RATE_LIMIT));
 
+  // Tell the services the real client IP, in place of whatever the client sent.
+  // Not done in the proxy's proxyReq event, which the library skips for
+  // requests with an Expect header.
+  app.use((req, _res, next) => {
+    if (req.ip) req.headers['x-forwarded-for'] = req.ip;
+    else delete req.headers['x-forwarded-for'];
+    next();
+  });
+
   app.use(
     proxyTo({
       service: 'auth-service',

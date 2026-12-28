@@ -1,3 +1,5 @@
+import { request as httpRequest } from 'node:http';
+import { text } from 'node:stream/consumers';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../app.js';
@@ -128,5 +130,42 @@ describe('rate limits', () => {
     await from('203.0.113.1').expect(200);
     await from('203.0.113.2').expect(200);
     await from('203.0.113.1').expect(429);
+  });
+});
+
+describe('the client IP sent to the services', () => {
+  it("is the real one, not the client's own X-Forwarded-For", async () => {
+    const res = await request(gateway()).get('/products').set('X-Forwarded-For', '203.0.113.9');
+
+    expect(res.body.forwardedFor).toMatch(/127\.0\.0\.1$/);
+  });
+
+  // The proxy library skips its proxyReq event for these. Sent with fake-service's
+  // server and node:http, because supertest can't send an Expect header.
+  it('is the real one for a request with an Expect header too', async () => {
+    const server = await startService(gateway());
+    try {
+      const body = await new Promise<string>((resolve, reject) => {
+        const req = httpRequest(
+          `${server.url}/products`,
+          { method: 'POST', headers: { Expect: '100-continue', 'X-Forwarded-For': '203.0.113.9' } },
+          (res) => text(res).then(resolve, reject),
+        );
+        req.on('error', reject);
+        req.on('continue', () => req.end('{}'));
+      });
+
+      expect(JSON.parse(body)).toMatchObject({ body: '{}', forwardedFor: '127.0.0.1' });
+    } finally {
+      await server.stop();
+    }
+  });
+
+  it('is the one a trusted proxy reports, without what the client put before it', async () => {
+    const res = await request(gateway({ TRUST_PROXY_HOPS: '1' }))
+      .get('/products')
+      .set('X-Forwarded-For', '198.51.100.1, 203.0.113.9');
+
+    expect(res.body.forwardedFor).toBe('203.0.113.9');
   });
 });
