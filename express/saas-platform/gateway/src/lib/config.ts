@@ -7,6 +7,20 @@ const schema = z.object({
   AUTH_SERVICE_URL: serviceUrl.default('http://localhost:3011'),
   PRODUCTS_SERVICE_URL: serviceUrl.default('http://localhost:3012'),
   PROXY_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
+  // Comma-separated, like CORS_ORIGIN in project-express.
+  CORS_ORIGIN: z
+    .string()
+    .default('http://localhost:4200')
+    .transform((value) =>
+      value
+        .split(',')
+        .map((origin) => origin.trim())
+        .filter(Boolean),
+    ),
+  // Requests per IP in 15 minutes.
+  RATE_LIMIT: z.coerce.number().int().positive().default(300),
+  AUTH_RATE_LIMIT: z.coerce.number().int().positive().default(20),
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
 });
 
 export type Config = z.infer<typeof schema>;

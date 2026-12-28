@@ -33,6 +33,10 @@ export const proxyTo = ({ service, target, prefixes, timeoutMs }: ProxyOptions) 
         proxyReq.once('response', () => clearTimeout(timer));
         proxyReq.once('close', () => clearTimeout(timer));
       },
+      // helmet removes this header from the gateway's own responses only.
+      proxyRes: (proxyRes) => {
+        delete proxyRes.headers['x-powered-by'];
+      },
       // Replaces the library's plain-text error response. It has to answer
       // here: a failed forward is not passed to Express's error handler.
       error: (err, req, res) => {
