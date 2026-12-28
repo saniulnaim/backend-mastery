@@ -61,7 +61,7 @@ npm run dev
 
 [`postman/products-service.postman_collection.json`](postman/products-service.postman_collection.json): import it in Postman, start auth-service and this service, and set the `adminPassword` collection variable to your `ADMIN_PASSWORD`. Then run the 12 requests top to bottom (or **Run collection**): login, health, then create, list, get and update a category and a product, then delete both. Step 1 saves the admin token, and the collection sends it with every request, so requests you add yourself get it too. The run deletes what it made, so it can run again.
 
-It calls the services directly (`baseUrl` 3012, `authUrl` 3011). Once the gateway exists, set both to `http://localhost:3010`.
+It calls the services directly (`baseUrl` 3012, `authUrl` 3011). To go through the [gateway](../gateway/), set both to `http://localhost:3010`.
 
 ## Tests
 
