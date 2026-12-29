@@ -13,7 +13,7 @@ Owns users. Registers them, checks passwords, and signs **RS256** JWTs with its 
 | Method | Path | Auth | What |
 |---|---|---|---|
 | `GET` | `/health` | | `{ status: "ok" }` if the database answers, otherwise 503 |
-| `GET` | `/.well-known/jwks.json` | | the public key as a JWKS (`{ keys: [ { kty, n, e, kid, alg, use } ] }`) |
+| `GET` | `/.well-known/jwks.json` | | the public key as a JWKS (`{ keys: [ { kty, n, e, kid, alg, use } ] }`); two keys while changing the pair |
 | `POST` | `/auth/register` | | `{ email, password, name }` → `201 { user, token }` |
 | `POST` | `/auth/login` | | `{ email, password }` → `{ user, token }` |
 | `GET` | `/auth/me` | Bearer | the current user |
@@ -35,7 +35,22 @@ npm run dev
 
 `keys/` is git-ignored, and each machine makes its own pair. **Never commit `keys/private.pem`**: anyone with it can sign a token for any user, admin included. Nothing needs to be copied to other services: they read the public key from `/.well-known/jwks.json`. In a deployment, put the private key's PEM in `JWT_PRIVATE_KEY` instead of a file.
 
-The `kid` is a thumbprint of the key (RFC 7638), so a new key pair gets a new `kid`. A new pair also logs everyone out, because old tokens no longer verify.
+The `kid` is a thumbprint of the key (RFC 7638), so a new key pair gets a new `kid`.
+
+## Changing the key pair
+
+For a planned change, nobody is logged out: new tokens are signed with the new key, and the old **public** key stays accepted until the tokens signed with it have expired.
+
+1. `npm run keys:rotate` saves the current public key as `keys/previous-public.pem` and writes a new pair. The old private key is not kept.
+2. Restart auth-service. It logs that it also accepts the previous key, and the JWKS lists both. Other services need no restart: they fetch the JWKS again when they see the new `kid`.
+3. Wait **at least 15 minutes** (the token lifetime) after the restart.
+4. Delete `keys/previous-public.pem` and restart auth-service.
+
+With the keys in variables, do the same by hand: put the new private key in `JWT_PRIVATE_KEY` and the old public key in `JWT_PREVIOUS_PUBLIC_KEY`, then remove the second one after 15 minutes.
+
+For up to 30 seconds after step 2, another service may answer 401 to a new token: `jose` waits that long between two fetches of the JWKS.
+
+**If the private key leaked**, don't keep the old key: whoever has it can still make tokens it would accept. Delete `keys/`, run `npm run keys`, restart auth-service, and restart the services that verify tokens too, because they keep the old key cached for up to 10 minutes. Everyone has to log in again.
 
 ## Postman
 

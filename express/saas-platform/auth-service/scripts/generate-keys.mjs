@@ -1,23 +1,20 @@
-// Writes a new RSA key pair for signing JWTs (RS256):
+// Writes the first RSA key pair for signing JWTs (RS256):
 //   keys/private.pem  stays with auth-service (signs tokens)
 //   keys/public.pem   for reference only: other services read the public key
 //                     from GET /.well-known/jwks.json
-// Refuses to overwrite existing keys: a new pair logs everyone out.
-import { generateKeyPairSync } from 'node:crypto';
+// Refuses to overwrite existing keys: that would log everyone out. To change
+// them, use `npm run keys:rotate`.
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { newKeyPair, PRIVATE_FILE, PUBLIC_FILE } from './key-pair.mjs';
 
-if (existsSync('keys/private.pem')) {
-  console.error('keys/private.pem already exists. Delete keys/ first to make a new pair.');
+if (existsSync(PRIVATE_FILE)) {
+  console.error(`${PRIVATE_FILE} already exists. To change the key pair, run: npm run keys:rotate`);
   process.exit(1);
 }
 
-const { privateKey, publicKey } = generateKeyPairSync('rsa', {
-  modulusLength: 2048,
-  privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
-  publicKeyEncoding: { type: 'spki', format: 'pem' },
-});
+const { privateKey, publicKey } = newKeyPair();
 
 mkdirSync('keys', { recursive: true });
-writeFileSync('keys/private.pem', privateKey, { mode: 0o600 });
-writeFileSync('keys/public.pem', publicKey);
-console.log('Wrote keys/private.pem and keys/public.pem');
+writeFileSync(PRIVATE_FILE, privateKey, { mode: 0o600 });
+writeFileSync(PUBLIC_FILE, publicKey);
+console.log(`Wrote ${PRIVATE_FILE} and ${PUBLIC_FILE}`);

@@ -13,6 +13,7 @@
     "build": "rspack build",
     "start": "node dist/server.cjs",
     "keys": "node scripts/generate-keys.mjs",
+    "keys:rotate": "node scripts/rotate-keys.mjs",
     "postinstall": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
