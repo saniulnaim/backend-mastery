@@ -1,4 +1,9 @@
+import { execFileSync } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import jwt from 'jsonwebtoken';
 import request from 'supertest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -15,9 +20,17 @@ const newPair = makePair();
 
 const cleanups: (() => Promise<void>)[] = [];
 
-/** Starts the app again with these keys, as a restart of the service would. */
-const restart = async (privateKey: string, previousPublicKey?: string) => {
+interface KeyConfig {
+  privateKey?: string;
+  privateKeyFile?: string;
+  previousPublicKey?: string | undefined;
+}
+
+/** Starts the app again with this config, as a restart of the service would. */
+const start = async ({ privateKey = '', privateKeyFile = '', previousPublicKey = '' }: KeyConfig) => {
+  // Empty rather than unset, so dotenv can't fill them in from a local .env.
   vi.stubEnv('JWT_PRIVATE_KEY', privateKey);
+  vi.stubEnv('JWT_PRIVATE_KEY_FILE', privateKeyFile);
   vi.stubEnv('JWT_PREVIOUS_PUBLIC_KEY', previousPublicKey);
   vi.resetModules();
   const { default: app } = await import('../app.js');
@@ -46,6 +59,14 @@ const restart = async (privateKey: string, previousPublicKey?: string) => {
       (await request(app).get('/auth/me').set('Authorization', `Bearer ${token}`)).status,
     jwks: async () => (await request(app).get('/.well-known/jwks.json')).body.keys as Record<string, string>[],
   };
+};
+
+const restart = (privateKey: string, previousPublicKey?: string) => start({ privateKey, previousPublicKey });
+
+// server.ts calls keys() at startup, so an error here stops the service.
+const loadKeys = async () => {
+  vi.resetModules();
+  return (await import('../lib/keys.js')).keys();
 };
 
 const kidOf = (token: string) => jwt.decode(token, { complete: true })?.header.kid;
@@ -115,5 +136,87 @@ describe('changing the key pair', () => {
     const service = await restart(newPair.privateKey, newPair.publicKey);
 
     expect(await service.jwks()).toHaveLength(1);
+  });
+});
+
+describe('the previous key setting', () => {
+  it.each([
+    ['a private key', oldPair.privateKey],
+    ['a public key followed by a private key', oldPair.publicKey + oldPair.privateKey],
+    ['something that is not a key', 'not a key'],
+  ])('refuses %s, without printing it', async (_name, value) => {
+    vi.stubEnv('JWT_PRIVATE_KEY', newPair.privateKey);
+    vi.stubEnv('JWT_PREVIOUS_PUBLIC_KEY', value);
+
+    const error = await loadKeys().catch((err: Error) => err);
+
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toContain('must be one public key');
+    expect((error as Error).message).not.toContain(value);
+  });
+});
+
+describe('with the keys in files', () => {
+  const script = (name: string) => fileURLToPath(new URL(`../../scripts/${name}`, import.meta.url));
+
+  /** A temp folder with the pair `npm run keys` writes. Never the real keys/. */
+  const keyFolder = () => {
+    const folder = mkdtempSync(path.join(tmpdir(), 'auth-service-keys-'));
+    cleanups.push(async () => rmSync(folder, { recursive: true, force: true }));
+    const run = (name: string) => execFileSync(process.execPath, [script(name)], { cwd: folder, stdio: 'pipe' });
+    run('generate-keys.mjs');
+    return {
+      privateKeyFile: path.join(folder, 'keys', 'private.pem'),
+      previousFile: path.join(folder, 'keys', 'previous-public.pem'),
+      rotate: () => run('rotate-keys.mjs'),
+    };
+  };
+
+  it('keeps old tokens valid after keys:rotate, until previous-public.pem is deleted', async () => {
+    const { privateKeyFile, previousFile, rotate } = keyFolder();
+    const oldToken = await (await start({ privateKeyFile })).register();
+
+    rotate();
+    const rotated = await start({ privateKeyFile });
+    const newToken = await rotated.login();
+
+    expect(kidOf(newToken)).not.toBe(kidOf(oldToken));
+    expect(await rotated.me(oldToken)).toBe(200);
+    expect(await rotated.me(newToken)).toBe(200);
+
+    rmSync(previousFile);
+    const finished = await start({ privateKeyFile });
+
+    expect(await finished.me(oldToken)).toBe(401);
+    expect(await finished.me(newToken)).toBe(200);
+  });
+
+  it('refuses a second keys:rotate while previous-public.pem is there', async () => {
+    const { privateKeyFile, rotate } = keyFolder();
+    const oldToken = await (await start({ privateKeyFile })).register();
+
+    rotate();
+
+    expect(rotate).toThrow('still there from the last rotation');
+    expect(await (await start({ privateKeyFile })).me(oldToken)).toBe(200);
+  });
+
+  it('accepts JWT_PREVIOUS_PUBLIC_KEY too', async () => {
+    const oldToken = await (await restart(oldPair.privateKey)).register();
+    const { privateKeyFile } = keyFolder();
+
+    const service = await start({ privateKeyFile, previousPublicKey: oldPair.publicKey });
+
+    expect(await service.me(oldToken)).toBe(200);
+  });
+
+  it('refuses an empty previous-public.pem instead of ignoring it', async () => {
+    const { privateKeyFile, previousFile } = keyFolder();
+    writeFileSync(previousFile, '');
+
+    vi.stubEnv('JWT_PRIVATE_KEY', '');
+    vi.stubEnv('JWT_PRIVATE_KEY_FILE', privateKeyFile);
+
+    await expect(loadKeys()).rejects.toThrow('must be one public key');
   });
 });

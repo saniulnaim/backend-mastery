@@ -46,11 +46,11 @@ For a planned change, nobody is logged out: new tokens are signed with the new k
 3. Wait **at least 15 minutes** (the token lifetime) after the restart.
 4. Delete `keys/previous-public.pem` and restart auth-service.
 
-With the keys in variables, do the same by hand: put the new private key in `JWT_PRIVATE_KEY` and the old public key in `JWT_PREVIOUS_PUBLIC_KEY`, then remove the second one after 15 minutes.
+With the keys in variables, do the same by hand: put the new private key in `JWT_PRIVATE_KEY` and the old public key in `JWT_PREVIOUS_PUBLIC_KEY`, then remove the second one after 15 minutes. `JWT_PREVIOUS_PUBLIC_KEY` also works when the private key is in a file. auth-service won't start if the previous key is anything but a public key.
 
 For up to 30 seconds after step 2, another service may answer 401 to a new token: `jose` waits that long between two fetches of the JWKS.
 
-**If the private key leaked**, don't keep the old key: whoever has it can still make tokens it would accept. Delete `keys/`, run `npm run keys`, restart auth-service, and restart the services that verify tokens too, because they keep the old key cached for up to 10 minutes. Everyone has to log in again.
+**If the private key leaked**, don't keep the old key: whoever has it can still make tokens it would accept. Delete `keys/`, run `npm run keys` (with variables: replace `JWT_PRIVATE_KEY` and remove `JWT_PREVIOUS_PUBLIC_KEY`), restart auth-service, and restart the services that verify tokens too, because they keep the old key cached for up to 10 minutes. Everyone has to log in again.
 
 ## Postman
 

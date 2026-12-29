@@ -12,8 +12,8 @@ import path from 'node:path';
 //
 // Previous public key, optional: set for a while after changing the private
 // key, so tokens signed with the old one stay valid until they expire. From
-// JWT_PREVIOUS_PUBLIC_KEY when the private key is in a variable, or else from
-// previous-public.pem next to the private key file.
+// JWT_PREVIOUS_PUBLIC_KEY, and, when the private key is in a file, also from
+// previous-public.pem next to it (written by `npm run keys:rotate`).
 
 /** An RSA public key as a JWK (RFC 7517), as served by the JWKS endpoint. */
 export interface PublicJwk {
@@ -35,7 +35,7 @@ interface Keys {
   privateKey: KeyObject;
   /** Id of the signing key: goes in every token's header, so a verifier knows which key to use. */
   kid: string;
-  /** Every key a token may be signed with, by kid: the current one, then the previous one if set. */
+  /** Every key a token may be signed with, by kid: the current one, then any previous one. */
   accepted: Map<string, VerificationKey>;
 }
 
@@ -43,12 +43,12 @@ let cached: Keys | undefined;
 
 const unescape = (pem: string) => pem.replaceAll('\\n', '\n');
 
-function loadPems(): { privatePem: string; previousPem: string | undefined } {
+function loadPems(): { privatePem: string; previousPems: string[] } {
+  const previous = process.env.JWT_PREVIOUS_PUBLIC_KEY;
+  const previousPems = previous ? [unescape(previous)] : [];
+
   const inline = process.env.JWT_PRIVATE_KEY;
-  if (inline) {
-    const previous = process.env.JWT_PREVIOUS_PUBLIC_KEY;
-    return { privatePem: unescape(inline), previousPem: previous ? unescape(previous) : undefined };
-  }
+  if (inline) return { privatePem: unescape(inline), previousPems };
 
   const file = process.env.JWT_PRIVATE_KEY_FILE ?? 'keys/private.pem';
   let privatePem: string;
@@ -59,13 +59,25 @@ function loadPems(): { privatePem: string; previousPem: string | undefined } {
   }
 
   try {
-    return { privatePem, previousPem: readFileSync(path.join(path.dirname(file), 'previous-public.pem'), 'utf8') };
+    previousPems.push(readFileSync(path.join(path.dirname(file), 'previous-public.pem'), 'utf8'));
   } catch (err) {
     // No file is the normal case. One that can't be read must not be ignored:
     // that would quietly log everyone out.
     if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
-    return { privatePem, previousPem: undefined };
   }
+  return { privatePem, previousPems };
+}
+
+// createPublicKey also takes a private key or a certificate. Refuse those, so
+// an old private key pasted here by mistake doesn't stay in the config.
+function previousKey(pem: string): KeyObject {
+  const labels = [...pem.matchAll(/-----BEGIN ([^-]+)-----/g)].map((match) => match[1]);
+  if (labels.length !== 1 || !/^(RSA )?PUBLIC KEY$/.test(labels[0] ?? '')) {
+    throw new Error(
+      'The previous JWT key (JWT_PREVIOUS_PUBLIC_KEY or previous-public.pem) must be one public key in PEM format',
+    );
+  }
+  return createPublicKey(pem);
 }
 
 // RFC 7638 thumbprint: SHA-256 of the key's required members in a fixed order.
@@ -95,11 +107,11 @@ function verificationKey(publicKey: KeyObject): VerificationKey {
 
 export function keys(): Keys {
   if (!cached) {
-    const { privatePem, previousPem } = loadPems();
+    const { privatePem, previousPems } = loadPems();
     const privateKey = createPrivateKey(privatePem);
     // The public half can always be derived from the private key.
     const current = verificationKey(createPublicKey(privateKey));
-    const all = previousPem ? [current, verificationKey(createPublicKey(previousPem))] : [current];
+    const all = [current, ...previousPems.map((pem) => verificationKey(previousKey(pem)))];
     cached = {
       privateKey,
       kid: current.publicJwk.kid,
