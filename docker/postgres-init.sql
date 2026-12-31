@@ -8,3 +8,6 @@
 -- express/saas-platform
 CREATE DATABASE express_saas_auth;
 CREATE DATABASE express_saas_products;
+
+-- nestjs/saas-platform
+CREATE DATABASE nest_saas_auth;
