@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { AuthModule } from './auth/auth.module.js';
 import { databaseConfig } from './database/database.config.js';
 import { HealthModule } from './health/health.module.js';
 import { TokensModule } from './tokens/tokens.module.js';
@@ -11,6 +12,7 @@ import { TokensModule } from './tokens/tokens.module.js';
     TypeOrmModule.forRoot(databaseConfig()),
     HealthModule,
     TokensModule,
+    AuthModule,
   ],
 })
 export class AppModule {}

@@ -17,18 +17,21 @@
     "keys:rotate": "node scripts/rotate-keys.mjs",
     "db:migrate": "nest build && node --env-file .env node_modules/typeorm/cli.js migration:run -d dist/database/data-source.js",
     "db:revert": "nest build && node --env-file .env node_modules/typeorm/cli.js migration:revert -d dist/database/data-source.js",
-    "db:generate": "nest build && node --env-file .env node_modules/typeorm/cli.js migration:generate -d dist/database/data-source.js"
+    "db:generate": "nest build && node --env-file .env node_modules/typeorm/cli.js migration:generate -d dist/database/data-source.js",
+    "db:seed": "nest build && node --env-file .env dist/seed.js"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",
     "@nestjs/core": "^12.0.1",
     "@nestjs/platform-express": "^12.0.1",
     "@nestjs/typeorm": "^12.0.2",
+    "bcryptjs": "^3.0.3",
     "jsonwebtoken": "^9.0.3",
     "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
-    "typeorm": "^1.1.2"
+    "typeorm": "^1.1.2",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@nestjs/cli": "^12.0.0",
