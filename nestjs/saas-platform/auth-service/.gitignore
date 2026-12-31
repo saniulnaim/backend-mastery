@@ -1,0 +1,7 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+.env
+# RSA key pair from `npm run keys`. The private key signs every token: never commit it.
+keys/

@@ -1,0 +1,53 @@
+{
+  "name": "nest-saas-auth-service",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Week 4 auth service: users, login, RS256 JWTs",
+  "scripts": {
+    "dev": "nest start --watch --env-file .env",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "oxlint --type-aware src/ test/",
+    "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
+    "build": "nest build",
+    "start": "node dist/main.js",
+    "keys": "node scripts/generate-keys.mjs",
+    "keys:rotate": "node scripts/rotate-keys.mjs",
+    "db:migrate": "nest build && node --env-file .env node_modules/typeorm/cli.js migration:run -d dist/database/data-source.js",
+    "db:revert": "nest build && node --env-file .env node_modules/typeorm/cli.js migration:revert -d dist/database/data-source.js",
+    "db:generate": "nest build && node --env-file .env node_modules/typeorm/cli.js migration:generate -d dist/database/data-source.js",
+    "db:seed": "nest build && node --env-file .env dist/seed.js"
+  },
+  "dependencies": {
+    "@nestjs/common": "^12.0.1",
+    "@nestjs/core": "^12.0.1",
+    "@nestjs/platform-express": "^12.0.1",
+    "@nestjs/typeorm": "^12.0.2",
+    "bcryptjs": "^3.0.3",
+    "jsonwebtoken": "^9.0.3",
+    "pg": "^8.23.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.1",
+    "typeorm": "^1.1.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@nestjs/cli": "^12.0.0",
+    "@nestjs/schematics": "^12.0.0",
+    "@nestjs/testing": "^12.0.1",
+    "@types/express": "^5.0.0",
+    "@types/jsonwebtoken": "^9.0.10",
+    "@types/node": "^24.0.0",
+    "@types/pg": "^8.23.1",
+    "@types/supertest": "^7.0.0",
+    "oxlint": "^1.58.0",
+    "oxlint-tsgolint": "^7.0.2001",
+    "prettier": "^3.4.2",
+    "supertest": "^7.0.0",
+    "typescript": "^6.0.2",
+    "vite": "^8.0.0",
+    "vitest": "^4.1.2"
+  }
+}
