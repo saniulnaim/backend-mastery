@@ -5,12 +5,12 @@ import { isForeignKeyViolation, isNotFound, isUniqueViolation } from '../lib/db-
 import { conflict, notFound } from '../lib/errors.js';
 import prisma from '../lib/prisma.js';
 import { saveWithSlug } from '../lib/slug.js';
-import { MAX_INT, parse, parseId } from '../lib/validate.js';
+import { MAX_INT, parse, parseId, text } from '../lib/validate.js';
 import { authenticate, requireRole } from '../middlewares/authenticate.js';
 
 const productShape = {
-  name: z.string().trim().min(1).max(120),
-  description: z.string().trim().max(2000),
+  name: text().min(1).max(120),
+  description: text().max(2000),
   priceCents: z.number().int().min(0).max(MAX_INT),
   stock: z.number().int().min(0).max(MAX_INT),
   categoryId: z.number().int().positive().max(MAX_INT),
@@ -33,7 +33,7 @@ const listSchema = z
   .object({
     page: z.coerce.number().int().min(1).max(MAX_INT).default(1),
     limit: z.coerce.number().int().min(1).max(100).default(20),
-    q: z.string().trim().min(1).optional(),
+    q: text().min(1).optional(),
     categoryId: z.coerce.number().int().positive().max(MAX_INT).optional(),
     minPrice: z.coerce.number().int().min(0).max(MAX_INT).optional(),
     maxPrice: z.coerce.number().int().min(0).max(MAX_INT).optional(),

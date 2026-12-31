@@ -4,11 +4,11 @@ import { isForeignKeyViolation, isNotFound, isUniqueViolation } from '../lib/db-
 import { conflict, notFound } from '../lib/errors.js';
 import prisma from '../lib/prisma.js';
 import { saveWithSlug } from '../lib/slug.js';
-import { parse, parseId } from '../lib/validate.js';
+import { parse, parseId, text } from '../lib/validate.js';
 import { authenticate, requireRole } from '../middlewares/authenticate.js';
 
 const categorySchema = z.strictObject({
-  name: z.string().trim().min(1).max(60),
+  name: text().min(1).max(60),
 });
 
 const admin = [authenticate, requireRole('ADMIN')];

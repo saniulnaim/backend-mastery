@@ -98,6 +98,10 @@ describe('changing categories (admin only)', () => {
     expect(res.body.message).toBe('Validation failed');
   });
 
+  it('refuses a NUL character in the name with 400, not 500', async () => {
+    expect((await create('a\0b')).status).toBe(400);
+  });
+
   it('renames one, and 404s for a missing one', async () => {
     const { body } = await create('Mugs');
     const auth = { Authorization: `Bearer ${adminToken}` };
