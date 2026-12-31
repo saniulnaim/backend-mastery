@@ -4,13 +4,13 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from '../src/app.module.js';
 import { appOptions, configureApp } from '../src/app.setup.js';
 
-/** The app as main.ts builds it, without listening on a port. `extra` adds test-only controllers. */
+/** The app as main.ts builds it, without listening on a port. `extra` adds test-only controllers and the modules they need. */
 export async function createApp(
-  extra: Pick<ModuleMetadata, 'controllers'> = {},
+  extra: Pick<ModuleMetadata, 'controllers' | 'imports'> = {},
 ): Promise<NestExpressApplication> {
   const module = await Test.createTestingModule({
-    imports: [AppModule],
-    ...extra,
+    controllers: extra.controllers ?? [],
+    imports: [AppModule, ...(extra.imports ?? [])],
   }).compile();
   const app = module.createNestApplication<NestExpressApplication>(appOptions);
   configureApp(app);
