@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import app from '../app.js';
 import { keys } from '../lib/keys.js';
 import prisma from '../lib/prisma.js';
+import { seedAdmin } from '../lib/seed-admin.js';
 import { TOKEN_AUDIENCE, TOKEN_ISSUER } from '../lib/tokens.js';
 
 const alice = { email: 'alice@example.com', password: 'password123', name: 'Alice' };
@@ -16,6 +17,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
 });
 
 afterAll(async () => {
@@ -65,6 +67,12 @@ describe('POST /auth/register', () => {
     expect(res.status).toBe(400);
     expect(res.body.message).toBe('Validation failed');
   });
+});
+
+it('refuses a NUL character in a name or email with 400, not 500', async () => {
+  expect((await register({ ...alice, name: 'a\0b' })).status).toBe(400);
+  expect((await register({ ...alice, email: 'a\0@example.com' })).status).toBe(400);
+  expect((await login({ email: 'a\0@example.com', password: 'password123' })).status).toBe(400);
 });
 
 describe('POST /auth/login', () => {
@@ -218,6 +226,37 @@ describe('GET /auth/me', () => {
     await prisma.user.deleteMany();
 
     expect((await me(token)).status).toBe(401);
+  });
+});
+
+describe('seeding the admin', () => {
+  it('creates an admin who can log in, and leaves an existing one alone', async () => {
+    vi.stubEnv('ADMIN_EMAIL', ' Boss@Example.com ');
+    vi.stubEnv('ADMIN_PASSWORD', 'first-password');
+    const admin = await seedAdmin();
+
+    vi.stubEnv('ADMIN_PASSWORD', 'second-password');
+    expect((await seedAdmin()).id).toBe(admin.id);
+
+    const res = await login({ email: 'boss@example.com', password: 'first-password' });
+    expect(res.status).toBe(200);
+    expect(res.body.user.role).toBe('ADMIN');
+  });
+
+  it('fails, and changes nothing, if the email belongs to a customer', async () => {
+    await register();
+    vi.stubEnv('ADMIN_EMAIL', alice.email);
+    vi.stubEnv('ADMIN_PASSWORD', 'admin-password');
+
+    await expect(seedAdmin()).rejects.toThrow('is not an admin');
+    expect(await prisma.user.findUnique({ where: { email: alice.email } })).toMatchObject({ role: 'CUSTOMER' });
+  });
+
+  it.each(['', 'short', 'x'.repeat(73)])('refuses to run with ADMIN_PASSWORD %j', async (password) => {
+    vi.stubEnv('ADMIN_PASSWORD', password);
+
+    await expect(seedAdmin()).rejects.toThrow('Set ADMIN_PASSWORD');
+    expect(await prisma.user.count()).toBe(0);
   });
 });
 

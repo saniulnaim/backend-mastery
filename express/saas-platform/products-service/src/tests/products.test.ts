@@ -138,6 +138,12 @@ describe('reading products (no token needed)', () => {
     expect((await list('?page=2147483647&limit=100')).status).toBe(200);
   });
 
+  it('refuses a NUL character in text with 400, not 500', async () => {
+    expect((await list('?q=a%00b')).status).toBe(400);
+    expect((await create({ ...mug(), name: 'a\0b' })).status).toBe(400);
+    expect((await create({ ...mug(), description: 'a\0b' })).status).toBe(400);
+  });
+
   it('gets one by id with its category, 404 if missing, 400 if the id is not a number', async () => {
     const [first] = (await list('?sort=name')).body.data;
 

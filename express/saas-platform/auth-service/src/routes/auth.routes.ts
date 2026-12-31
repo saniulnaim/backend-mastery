@@ -5,17 +5,17 @@ import { Prisma, type User } from '../generated/prisma/client.js';
 import { conflict, unauthorized } from '../lib/errors.js';
 import prisma from '../lib/prisma.js';
 import { signToken } from '../lib/tokens.js';
-import { parse } from '../lib/validate.js';
+import { parse, text } from '../lib/validate.js';
 import { authenticate, currentAuth } from '../middlewares/authenticate.js';
 
 const registerSchema = z.strictObject({
-  email: z.string().trim().toLowerCase().pipe(z.email()),
+  email: text().toLowerCase().pipe(z.email()),
   password: z.string().min(8).max(72),
-  name: z.string().trim().min(1).max(100),
+  name: text().min(1).max(100),
 });
 
 const loginSchema = z.strictObject({
-  email: z.string().trim().toLowerCase().min(1),
+  email: text().toLowerCase().min(1),
   password: z.string().min(1),
 });
 
