@@ -42,6 +42,7 @@ jobs:
           - express/saas-platform/products-service
           - express/saas-platform/gateway
           - nestjs/saas-platform/auth-service
+          - nestjs/saas-platform/products-service
           # Add each week 4 service here when it is scaffolded.
     defaults:
       run:
