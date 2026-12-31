@@ -4,6 +4,7 @@ import jwt from 'jsonwebtoken';
 import request from 'supertest';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import app from '../app.js';
+import { keys } from '../lib/keys.js';
 import prisma from '../lib/prisma.js';
 import { TOKEN_AUDIENCE, TOKEN_ISSUER } from '../lib/tokens.js';
 
@@ -176,6 +177,7 @@ describe('GET /auth/me', () => {
     const { user } = (await register()).body;
     const forged = jwt.sign({ role: 'ADMIN' }, process.env.TEST_JWT_PUBLIC_KEY as string, {
       algorithm: 'HS256',
+      keyid: keys().kid,
       subject: String(user.id),
       issuer: TOKEN_ISSUER,
       audience: TOKEN_AUDIENCE,
@@ -188,6 +190,7 @@ describe('GET /auth/me', () => {
     const { user } = (await register()).body;
     const other = jwt.sign({ role: 'CUSTOMER' }, process.env.JWT_PRIVATE_KEY as string, {
       algorithm: 'RS256',
+      keyid: keys().kid,
       subject: String(user.id),
       issuer: TOKEN_ISSUER,
       audience: 'some-other-app',
@@ -200,6 +203,7 @@ describe('GET /auth/me', () => {
     const { user } = (await register()).body;
     const expired = jwt.sign({ role: 'CUSTOMER' }, process.env.JWT_PRIVATE_KEY as string, {
       algorithm: 'RS256',
+      keyid: keys().kid,
       subject: String(user.id),
       issuer: TOKEN_ISSUER,
       audience: TOKEN_AUDIENCE,

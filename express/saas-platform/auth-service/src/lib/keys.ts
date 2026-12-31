@@ -1,4 +1,19 @@
 import { createHash, createPrivateKey, createPublicKey, type KeyObject } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
+// The private key signs tokens and never leaves this service. Other services
+// get only the public keys (from GET /.well-known/jwks.json), so they can check
+// a token but never make one.
+//
+// Private key: JWT_PRIVATE_KEY (the PEM itself, \n allowed for line breaks:
+// handy in deployments) or else the file in JWT_PRIVATE_KEY_FILE (default
+// keys/private.pem, written by `npm run keys`).
+//
+// Previous public key, optional: set for a while after changing the private
+// key, so tokens signed with the old one stay valid until they expire. From
+// JWT_PREVIOUS_PUBLIC_KEY, and, when the private key is in a file, also from
+// previous-public.pem next to it (written by `npm run keys:rotate`).
 
 /** An RSA public key as a JWK (RFC 7517), as served by the JWKS endpoint. */
 export interface PublicJwk {
@@ -9,36 +24,60 @@ export interface PublicJwk {
   alg: 'RS256';
   use: 'sig';
 }
-import { readFileSync } from 'node:fs';
 
-// The private key signs tokens and never leaves this service. Other services
-// get only the public key (from GET /.well-known/jwks.json), so they can check
-// a token but never make one.
-//
-// Read from JWT_PRIVATE_KEY (the PEM itself, \n allowed for line breaks: handy
-// in deployments) or else from the file in JWT_PRIVATE_KEY_FILE (default
-// keys/private.pem, written by `npm run keys`).
-interface SigningKeys {
-  privateKey: KeyObject;
+interface VerificationKey {
   publicKey: KeyObject;
-  /** Key id: goes in every token's header and in the JWKS, so a verifier knows which key to use. */
-  kid: string;
-  /** The public key as a JWK, ready for the JWKS endpoint. */
   publicJwk: PublicJwk;
 }
 
-let cached: SigningKeys | undefined;
+interface Keys {
+  /** Signs every new token. */
+  privateKey: KeyObject;
+  /** Id of the signing key: goes in every token's header, so a verifier knows which key to use. */
+  kid: string;
+  /** Every key a token may be signed with, by kid: the current one, then any previous one. */
+  accepted: Map<string, VerificationKey>;
+}
 
-function loadPem(): string {
+let cached: Keys | undefined;
+
+const unescape = (pem: string) => pem.replaceAll('\\n', '\n');
+
+function loadPems(): { privatePem: string; previousPems: string[] } {
+  const previous = process.env.JWT_PREVIOUS_PUBLIC_KEY;
+  const previousPems = previous ? [unescape(previous)] : [];
+
   const inline = process.env.JWT_PRIVATE_KEY;
-  if (inline) return inline.replaceAll('\\n', '\n');
+  if (inline) return { privatePem: unescape(inline), previousPems };
 
   const file = process.env.JWT_PRIVATE_KEY_FILE ?? 'keys/private.pem';
+  let privatePem: string;
   try {
-    return readFileSync(file, 'utf8');
+    privatePem = readFileSync(file, 'utf8');
   } catch {
     throw new Error(`No JWT private key: set JWT_PRIVATE_KEY, or run \`npm run keys\` to create ${file}`);
   }
+
+  try {
+    previousPems.push(readFileSync(path.join(path.dirname(file), 'previous-public.pem'), 'utf8'));
+  } catch (err) {
+    // No file is the normal case. One that can't be read must not be ignored:
+    // that would quietly log everyone out.
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+  }
+  return { privatePem, previousPems };
+}
+
+// createPublicKey also takes a private key or a certificate. Refuse those, so
+// an old private key pasted here by mistake doesn't stay in the config.
+function previousKey(pem: string): KeyObject {
+  const labels = [...pem.matchAll(/-----BEGIN ([^-]+)-----/g)].map((match) => match[1]);
+  if (labels.length !== 1 || !/^(RSA )?PUBLIC KEY$/.test(labels[0] ?? '')) {
+    throw new Error(
+      'The previous JWT key (JWT_PREVIOUS_PUBLIC_KEY or previous-public.pem) must be one public key in PEM format',
+    );
+  }
+  return createPublicKey(pem);
 }
 
 // RFC 7638 thumbprint: SHA-256 of the key's required members in a fixed order.
@@ -48,18 +87,35 @@ function thumbprint(jwk: { e?: string | undefined; kty?: string | undefined; n?:
   return createHash('sha256').update(canonical).digest('base64url');
 }
 
-export function keys(): SigningKeys {
+function verificationKey(publicKey: KeyObject): VerificationKey {
+  if (publicKey.asymmetricKeyType !== 'rsa') {
+    throw new Error(`JWT keys must be RSA, got ${publicKey.asymmetricKeyType}`);
+  }
+  const jwk = publicKey.export({ format: 'jwk' });
+  return {
+    publicKey,
+    publicJwk: {
+      kty: jwk.kty as string,
+      n: jwk.n as string,
+      e: jwk.e as string,
+      kid: thumbprint(jwk),
+      alg: 'RS256',
+      use: 'sig',
+    },
+  };
+}
+
+export function keys(): Keys {
   if (!cached) {
-    const privateKey = createPrivateKey(loadPem());
+    const { privatePem, previousPems } = loadPems();
+    const privateKey = createPrivateKey(privatePem);
     // The public half can always be derived from the private key.
-    const publicKey = createPublicKey(privateKey);
-    const jwk = publicKey.export({ format: 'jwk' });
-    const kid = thumbprint(jwk);
+    const current = verificationKey(createPublicKey(privateKey));
+    const all = [current, ...previousPems.map((pem) => verificationKey(previousKey(pem)))];
     cached = {
       privateKey,
-      publicKey,
-      kid,
-      publicJwk: { kty: jwk.kty as string, n: jwk.n as string, e: jwk.e as string, kid, alg: 'RS256', use: 'sig' },
+      kid: current.publicJwk.kid,
+      accepted: new Map(all.map((key) => [key.publicJwk.kid, key])),
     };
   }
   return cached;

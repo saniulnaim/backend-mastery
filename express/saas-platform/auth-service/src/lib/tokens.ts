@@ -27,8 +27,16 @@ export function signToken(payload: AuthPayload): string {
 }
 
 export function verifyToken(token: string): AuthPayload {
+  // The header only picks one of our own keys, and is untrusted until verify()
+  // has checked the signature with that key.
+  const kid = jwt.decode(token, { complete: true })?.header.kid;
+  const key = kid === undefined ? undefined : keys().accepted.get(kid);
+  if (!key) {
+    throw new Error('Unknown signing key');
+  }
+
   // algorithms is pinned: never let the token's own header pick the algorithm.
-  const decoded = jwt.verify(token, keys().publicKey, {
+  const decoded = jwt.verify(token, key.publicKey, {
     algorithms: ['RS256'],
     issuer: TOKEN_ISSUER,
     audience: TOKEN_AUDIENCE,
