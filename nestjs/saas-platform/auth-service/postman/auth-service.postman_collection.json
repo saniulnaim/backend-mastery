@@ -1,0 +1,373 @@
+{
+  "info": {
+    "name": "NestJS SaaS · auth-service",
+    "description": "Week 4 auth-service (NestJS), on port 3021.\n\nStart the service first (see its README), then run the requests top to bottom (or Run collection). Tokens are saved for the next requests, and each run registers a new email.\n\nSet the adminPassword collection variable to your ADMIN_PASSWORD from .env. It is empty here, because the admin password is never committed.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3021",
+      "type": "string"
+    },
+    {
+      "key": "adminEmail",
+      "value": "admin@example.com",
+      "type": "string"
+    },
+    {
+      "key": "adminPassword",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "newUserEmail",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "newUserPassword",
+      "value": "password123",
+      "type": "string"
+    },
+    {
+      "key": "userId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "userToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "adminToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "jwksKid",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Health check",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/health",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "health"
+          ]
+        },
+        "description": "ok when the service is up and Postgres answers; 503 if the database is down.",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('service is ok', () => pm.expect(pm.response.json()).to.eql({ status: 'ok', service: 'auth-service' }));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Public key (JWKS)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/.well-known/jwks.json",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            ".well-known",
+            "jwks.json"
+          ]
+        },
+        "description": "The public key other services use to verify tokens. It can check a signature, not make one.",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 200', () => pm.response.to.have.status(200));",
+              "const [key] = pm.response.json().keys;",
+              "pm.test('one RS256 signing key with a kid', () => pm.expect(key).to.include({ kty: 'RSA', alg: 'RS256', use: 'sig' }).and.to.have.property('kid'));",
+              "pm.test('no private parts of the key', () => ['d', 'p', 'q', 'dp', 'dq', 'qi'].forEach((k) => pm.expect(key).to.not.have.property(k)));",
+              "pm.collectionVariables.set('jwksKid', key.kid);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Register",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/auth/register",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "auth",
+            "register"
+          ]
+        },
+        "description": "Creates a CUSTOMER and returns { user, token }. The pre-request script picks a fresh email each run.",
+        "auth": {
+          "type": "noauth"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{newUserEmail}}\",\n  \"password\": \"{{newUserPassword}}\",\n  \"name\": \"Alice\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('newUserEmail', `alice+${Date.now()}@example.com`);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 201', () => pm.response.to.have.status(201));",
+              "const body = pm.response.json();",
+              "pm.test('user is a CUSTOMER', () => pm.expect(body.user.role).to.eql('CUSTOMER'));",
+              "pm.test('no passwordHash in the response', () => pm.expect(body.user).to.not.have.property('passwordHash'));",
+              "const fromBase64 = require('atob');",
+              "const decodePart = (part) => JSON.parse(fromBase64(part.replace(/-/g, '+').replace(/_/g, '/')));",
+              "pm.test('token is RS256, signed with the JWKS key, with issuer and audience', () => {",
+              "  const [header, payload] = body.token.split('.').slice(0, 2).map(decodePart);",
+              "  pm.expect(header.alg).to.eql('RS256');",
+              "  pm.expect(header.kid).to.eql(pm.collectionVariables.get('jwksKid'));",
+              "  pm.expect(payload).to.include({ sub: String(body.user.id), role: 'CUSTOMER', iss: 'auth-service', aud: 'saas-platform' });",
+              "});",
+              "pm.collectionVariables.set('userId', String(body.user.id));",
+              "pm.collectionVariables.set('userToken', body.token);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Login",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/auth/login",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "auth",
+            "login"
+          ]
+        },
+        "description": "Returns { user, token } for the right password.",
+        "auth": {
+          "type": "noauth"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{newUserEmail}}\",\n  \"password\": \"{{newUserPassword}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('same user as registered', () => pm.expect(String(body.user.id)).to.eql(pm.collectionVariables.get('userId')));",
+              "pm.collectionVariables.set('userToken', body.token);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Current user",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/auth/me",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "auth",
+            "me"
+          ]
+        },
+        "description": "Bearer {{userToken}} from register or login.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{userToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('the logged-in user', () => {",
+              "  pm.expect(String(body.id)).to.eql(pm.collectionVariables.get('userId'));",
+              "  pm.expect(body.email).to.eql(pm.collectionVariables.get('newUserEmail'));",
+              "  pm.expect(body).to.not.have.property('passwordHash');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Current user without a token (401)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/auth/me",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "auth",
+            "me"
+          ]
+        },
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 401', () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Login as admin",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/auth/login",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "auth",
+            "login"
+          ]
+        },
+        "description": "The admin from npm run db:seed. products-service needs this token to create products.",
+        "auth": {
+          "type": "noauth"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('role is ADMIN', () => pm.expect(body.user.role).to.eql('ADMIN'));",
+              "pm.collectionVariables.set('adminToken', body.token);"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
