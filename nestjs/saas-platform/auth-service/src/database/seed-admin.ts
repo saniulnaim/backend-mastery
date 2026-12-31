@@ -4,7 +4,9 @@ import { Role, User } from '../users/user.entity.js';
 
 /**
  * Creates the first admin (only admins may create products in products-service).
- * Safe to run again: an existing user with that email is left as it is.
+ * Safe to run again: an existing admin is left as it is. Fails if the email
+ * belongs to a user who isn't an admin. It doesn't promote them: whoever
+ * registered that email knows its password.
  */
 export async function seedAdmin(dataSource: DataSource): Promise<User> {
   const email = (process.env.ADMIN_EMAIL ?? 'admin@example.com')
@@ -33,5 +35,11 @@ export async function seedAdmin(dataSource: DataSource): Promise<User> {
     .orIgnore()
     .execute();
 
-  return users.findOneByOrFail({ email });
+  const admin = await users.findOneByOrFail({ email });
+  if (admin.role !== Role.ADMIN) {
+    throw new Error(
+      `${email} is already registered and is not an admin. Set another ADMIN_EMAIL in .env.`,
+    );
+  }
+  return admin;
 }

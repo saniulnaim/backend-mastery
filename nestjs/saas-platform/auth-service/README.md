@@ -33,7 +33,7 @@ cp .env.example .env          # then set ADMIN_PASSWORD in .env
 npm install
 npm run keys                  # writes keys/private.pem and keys/public.pem
 npm run db:migrate            # creates the tables
-npm run db:seed               # creates the admin from ADMIN_EMAIL / ADMIN_PASSWORD (refuses without a password)
+npm run db:seed               # creates the admin from ADMIN_EMAIL / ADMIN_PASSWORD (refuses without a password, or if that email belongs to a customer)
 npm run dev
 ```
 

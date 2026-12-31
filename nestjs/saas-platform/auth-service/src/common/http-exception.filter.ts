@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   Catch,
   HttpException,
   HttpStatus,
@@ -31,14 +30,17 @@ export class AllExceptionsFilter implements ExceptionFilter {
     }
 
     const body = exception.getResponse();
-    const { message, errors, error } = (
+    const { message, errors } = (
       typeof body === 'string' ? { message: body } : body
     ) as Record<string, unknown>;
 
-    // Nest turns a JSON parse error into new BadRequestException(<parser message>),
-    // the only 400 here with Nest's default `error` field: our own are thrown
-    // as { message, errors? } objects.
-    if (exception instanceof BadRequestException && error === 'Bad Request') {
+    // Nest keeps body-parser's error as the cause, and body-parser gives
+    // malformed JSON this type. Any other 400 (e.g. from ParseIntPipe) keeps
+    // its own message.
+    if (
+      (exception.cause as { type?: unknown } | undefined)?.type ===
+      'entity.parse.failed'
+    ) {
       res.status(HttpStatus.BAD_REQUEST).json({ message: 'Invalid JSON body' });
       return;
     }

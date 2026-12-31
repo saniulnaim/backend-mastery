@@ -111,6 +111,8 @@ describe('POST /auth/register', () => {
       'password',
     ],
     ['an empty name', { ...alice, name: '  ' }, 'name'],
+    ['a NUL character in the name', { ...alice, name: 'a\0b' }, 'name'],
+    ['a NUL character in the email', { ...alice, email: 'a\0@b.co' }, 'email'],
   ])('refuses %s', async (_name, body, field) => {
     const res = await register(body);
 
@@ -163,6 +165,13 @@ describe('POST /auth/login', () => {
     expect(wrong.status).toBe(401);
     expect(wrong.body).toEqual({ message: 'Invalid email or password' });
     expect([unknown.status, unknown.body]).toEqual([wrong.status, wrong.body]);
+  });
+
+  it('refuses a NUL character in the email with 400, not 500', async () => {
+    const res = await login({ email: 'a\0@example.com', password: 'x' });
+
+    expect(res.status).toBe(400);
+    expect(res.body.message).toBe('Validation failed');
   });
 
   it('still runs bcrypt for an unknown email, so it takes as long as a wrong password', async () => {
@@ -231,6 +240,17 @@ describe('seeding the admin', () => {
       sub: String(admin.id),
       role: 'ADMIN',
     });
+  });
+
+  it('fails, and changes nothing, if the email belongs to a customer', async () => {
+    await register();
+    vi.stubEnv('ADMIN_EMAIL', alice.email);
+    vi.stubEnv('ADMIN_PASSWORD', 'admin-password');
+
+    await expect(seed()).rejects.toThrow('is not an admin');
+    expect((await users.findOneByOrFail({ email: alice.email })).role).toBe(
+      'CUSTOMER',
+    );
   });
 
   it.each([undefined, '', 'short', 'x'.repeat(73)])(

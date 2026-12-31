@@ -1,3 +1,4 @@
+import { Controller, Get, Param, ParseIntPipe } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
@@ -12,10 +13,19 @@ import {
 } from 'vitest';
 import { createApp } from './create-app.js';
 
+// No route here takes an :id yet, so this one stands in for it.
+@Controller('things')
+class ThingsController {
+  @Get(':id')
+  find(@Param('id', ParseIntPipe) id: number) {
+    return { id };
+  }
+}
+
 let app: NestExpressApplication;
 
 beforeAll(async () => {
-  app = await createApp();
+  app = await createApp({ controllers: [ThingsController] });
 });
 
 afterEach(() => {
@@ -66,5 +76,15 @@ describe('errors', () => {
 
     expect(res.status).toBe(400);
     expect(res.body).toEqual({ message: 'Invalid JSON body' });
+  });
+
+  it.each([
+    ['a bad id', '/things/abc', 'numeric string is expected'],
+    ['a path that cannot be decoded', '/things/%FF', 'Failed to decode param'],
+  ])('keeps the message of a 400 for %s', async (_name, path, message) => {
+    const res = await request(app.getHttpServer()).get(path);
+
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ message: expect.stringContaining(message) });
   });
 });
